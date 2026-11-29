@@ -8,7 +8,7 @@ import {
 } from '@/components/offer-system';
 import { home as enHome } from '@/content/en/home';
 import { home as esHome } from '@/content/es/home';
-import { priceParts } from '@/lib/money';
+import { formatPrice, priceParts } from '@/lib/money';
 import type { SiteFlags } from '@/lib/page-registry';
 import { SERVICES } from '../../test/page-content';
 
@@ -69,6 +69,14 @@ describe.each([
       link.getAttribute('href'),
     );
     expect(hrefs).toEqual(OFFER[locale]);
+  });
+
+  it('keeps training and care in one sheet, training first', () => {
+    const { container } = view();
+    const ids = [
+      ...container.querySelectorAll('.offer-alongside > [data-service]'),
+    ].map((half) => half.getAttribute('data-service'));
+    expect(ids).toEqual(['training', 'maintenance']);
   });
 
   it('shows every price of the offer and leaves growth to the pricing page', () => {
@@ -142,6 +150,28 @@ describe('the catalogue pieces', () => {
     expect(
       [...container.querySelectorAll('dt')].map((dt) => dt.textContent),
     ).toEqual(SERVICES.en.maintenance.prices.map((price) => price.label));
+  });
+
+  it("sets each tier's price apart from its note", () => {
+    const care = SERVICES.es.maintenance;
+    const { container, unmount } = render(<Tiers service={care} locale="es" />);
+    const rows = [...container.querySelectorAll('dl > div')];
+    expect(rows).toHaveLength(care.prices.length);
+    rows.forEach((row, index) => {
+      const price = care.prices[index];
+      expect(row.querySelector('dd.tier-price .sr-only')?.textContent).toBe(
+        formatPrice('es', price),
+      );
+      expect(row.querySelector('dd.tier-note')?.textContent).toBe(price.note);
+    });
+    unmount();
+    const training = render(
+      <Tiers service={SERVICES.en.training} locale="en" />,
+    );
+    expect(training.container.querySelectorAll('.tier-note')).toHaveLength(0);
+    expect(training.container.querySelectorAll('dd')).toHaveLength(
+      SERVICES.en.training.prices.length,
+    );
   });
 
   it('draws a card with its price, name and tools', () => {

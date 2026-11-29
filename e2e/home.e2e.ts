@@ -97,6 +97,53 @@ for (const home of HOMES) {
       }
     });
 
+    test('sets every training and care price on one line', async ({ page }) => {
+      await gotoHydrated(page, home.path);
+      const services = SERVICES[home.locale];
+      const count =
+        services.training.prices.length + services.maintenance.prices.length;
+      for (const width of [360, 390, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const prices = page.locator('#services .tier-price > [aria-hidden]');
+        await expect(prices, `${width}`).toHaveCount(count);
+        const rows = await prices.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const price = node.getBoundingClientRect();
+            const half = node
+              .closest('[data-service]')
+              ?.getBoundingClientRect();
+            const row = node.closest('.tier-list > div');
+            const label = row?.querySelector('dt');
+            const note = row?.querySelector('.tier-note');
+            const labelRange = document.createRange();
+            if (label) labelRange.selectNodeContents(label);
+            const firstLine = labelRange.getClientRects()[0];
+            const noteTop = note ? note.getBoundingClientRect().top : null;
+            return {
+              rects: node.getClientRects().length,
+              inside: half ? price.right <= half.right : false,
+              onLabelRow: firstLine
+                ? price.top < firstLine.bottom ||
+                  (noteTop !== null && price.top < noteTop)
+                : false,
+            };
+          }),
+        );
+        expect(
+          rows.map((row) => row.rects),
+          `${width}`,
+        ).toEqual(Array(count).fill(1));
+        expect(
+          rows.every((row) => row.inside),
+          `${width} inside`,
+        ).toBe(true);
+        expect(
+          rows.every((row) => row.onLabelRow),
+          `${width} row`,
+        ).toBe(true);
+      }
+    });
+
     test("the hero's only action is Book a call", async ({ page }) => {
       await gotoHydrated(page, home.path);
       const hero = page.locator('main > section').first();
