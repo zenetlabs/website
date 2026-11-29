@@ -28,8 +28,8 @@ function set(locale: Locale, next: NextSlots): void {
   emit();
 }
 
-// The same wait as `@/lib/after-idle` (the contact card's), kept here: as a
-// shared module it would be one more chunk in home's first JavaScript (+65 B).
+// After `load` and the next idle period (or 2 s at most): the rails fetch
+// without touching the first paint.
 function afterLoadAndIdle(): Promise<void> {
   return new Promise((resolve) => {
     const idle = () => {

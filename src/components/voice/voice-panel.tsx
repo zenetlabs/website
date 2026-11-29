@@ -5,8 +5,9 @@ import { useSheetDrag } from '@/components/sheet-drag';
 import { SECONDARY_BUTTON_SM, TEXT_LINK } from '@/components/ui';
 import { useChallengeOnDemand } from '@/components/use-challenge-on-demand';
 import type { VoiceCopy } from '@/content/types';
+import { openDoorOnClick } from '@/lib/contact-door';
 import type { Locale } from '@/lib/i18n';
-import { isPublished, pagePath } from '@/lib/page-registry';
+import { pagePath } from '@/lib/page-registry';
 import { SITE } from '@/lib/site';
 import { noop } from '@/lib/time';
 import { requestMic, voiceSupported } from '@/lib/voice-device';
@@ -69,8 +70,9 @@ function Fallback({ locale, copy }: { locale: Locale; copy: VoiceCopy }) {
       <p>{copy.fallbackText}</p>
       <ContactLinks
         locale={locale}
-        booking={isPublished('book', SITE)}
+        booking={SITE.booking.published}
         labels={{ book: copy.fallbackBook, form: copy.fallbackForm }}
+        onBook={(event) => openDoorOnClick(locale, 'book', event)}
       />
     </div>
   );

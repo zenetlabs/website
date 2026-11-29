@@ -596,7 +596,11 @@ describe('the stream', () => {
     );
     expect(text).not.toMatch(/\d/);
     expect(text).not.toContain('great time');
-    expect(list).toContainEqual({ t: 'navigate', page: 'book', href: '/book' });
+    expect(list).toContainEqual({
+      t: 'navigate',
+      page: 'book',
+      href: '/contact?door=book',
+    });
     expect(logs).toContainEqual([
       'chat: guard',
       { session: expect.any(String), kind: 'slot' },
@@ -856,7 +860,11 @@ describe('the stream', () => {
     const { list } = await start('Do you have an office in Tokyo?');
     expect(textOf(list)).toBe(UNKNOWN_FALLBACK.en.booking);
     expect(textOf(list)).not.toContain(REFUSAL.en);
-    expect(list).toContainEqual({ t: 'navigate', page: 'book', href: '/book' });
+    expect(list).toContainEqual({
+      t: 'navigate',
+      page: 'book',
+      href: '/contact?door=book',
+    });
     expect(logs).toContainEqual([
       'chat: guard',
       { session: expect.any(String), kind: 'refusal' },
@@ -888,7 +896,11 @@ describe('the stream', () => {
   it('offers a call when the answer says it does not know', async () => {
     model = scripted(say("I don't have that information."));
     const { list } = await start('Do you have an office in Osaka?');
-    expect(list).toContainEqual({ t: 'navigate', page: 'book', href: '/book' });
+    expect(list).toContainEqual({
+      t: 'navigate',
+      page: 'book',
+      href: '/contact?door=book',
+    });
   });
 
   const ownershipAnswer =
@@ -1209,7 +1221,11 @@ describe('the stream', () => {
     const spy = scripted(say('We work remotely with companies in Singapore.'));
     model = spy;
     const { list } = await start('Do you have an office in Tokyo?');
-    expect(list).toContainEqual({ t: 'navigate', page: 'book', href: '/book' });
+    expect(list).toContainEqual({
+      t: 'navigate',
+      page: 'book',
+      href: '/contact?door=book',
+    });
     expect(JSON.stringify(spy.doStreamCalls[0]?.prompt)).toContain(
       'It names no office',
     );

@@ -1,5 +1,6 @@
 import { verifactuDates } from '@/content/es/verifactu';
 import {
+  loadContactContent,
   loadHoldedPairContent,
   loadHomeContent,
   loadPricingContent,
@@ -174,18 +175,20 @@ export async function buildKnowledge(
   site: SiteFlags,
 ): Promise<string> {
   const labels = LABELS[locale];
-  const [{ home, faq }, { page, services, hub }, includes] = await Promise.all([
-    loadHomeContent(locale),
-    loadPricingContent(locale),
-    loadServiceIncludes(locale),
-  ]);
+  const [{ home, faq }, { page, services, hub }, includes, contact] =
+    await Promise.all([
+      loadHomeContent(locale),
+      loadPricingContent(locale),
+      loadServiceIncludes(locale),
+      loadContactContent(locale),
+    ]);
   const entity = legalEntity(locale);
   const { founder, countryNames } = CONTENT[locale];
   const [leads, verifactu] = await Promise.all([
     landingLeads(locale, site),
     verifactuLines(locale, site),
   ]);
-  const booking = pagesIn(locale, site).includes('book');
+  const booking = site.booking.published;
 
   const about = section(labels.about, [
     home.hero.lead,
@@ -248,6 +251,8 @@ export async function buildKnowledge(
   );
   const targets = section(labels.navigate, [
     ...pagesIn(locale, site).map((id) => `- ${id}: ${pageTitle(hub, id)}`),
+    // The contact page's booking door: agents keep `book` as a target.
+    ...(booking ? [`- book: ${contact.doors.book.title}`] : []),
     `- home sections: ${NAVIGATE_SECTIONS.join(', ')}`,
   ]);
   return [

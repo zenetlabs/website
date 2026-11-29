@@ -88,7 +88,11 @@ function request(
     channel: 'web',
     surface: 'page',
     consentAt: NOW,
-    attribution: { landing: '/?utm_source=news', referrer: '', page: '/book' },
+    attribution: {
+      landing: '/?utm_source=news',
+      referrer: '',
+      page: '/contact',
+    },
     chatSessionId: null,
     origin: ORIGIN,
     ip: { address: '203.0.113.7', secret: 'ts-secret' },
@@ -188,7 +192,9 @@ describe('a request', () => {
     expect(mail?.subject).toBe(
       'Confirm your call with Zenet Labs: Tuesday 12 January, 5:00 pm',
     );
-    expect(mail?.text).toContain(`${ORIGIN}/book?confirm=${tokenFor()}`);
+    expect(mail?.text).toContain(
+      `${ORIGIN}/contact?confirm=${tokenFor()}&door=book`,
+    );
     for (const text of ['Ada Lovelace', 'Analytical Engines', 'inbox triage']) {
       expect(mail?.text).not.toContain(text);
     }
@@ -201,7 +207,7 @@ describe('a request', () => {
     const preview = 'https://pr-5-prod-zenet-web.zenetlabs.workers.dev';
     await ask({ locale: 'es' }, true, { origin: preview });
     expect(world.sent[0]?.text).toContain(
-      `${preview}/es/reservar?confirm=${tokenFor()}`,
+      `${preview}/es/contacto?confirm=${tokenFor()}&door=book`,
     );
   });
 

@@ -219,7 +219,7 @@ export function checkSlot(start: number, a: Availability): SlotCheck {
     : { status: 'taken' };
 }
 
-// Why the closed days of /book are closed: every working day from yesterday
+// Why the closed days of the booking door are closed: every working day from yesterday
 // to the day after the horizon, with the holidays that close it.
 export function bookingCalendar(
   rules: BookingRules,

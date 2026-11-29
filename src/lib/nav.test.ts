@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Locale } from '@/lib/i18n';
-import { CTA_TARGET, ctaTarget, isCurrent, NAV, navHref } from '@/lib/nav';
+import {
+  bookingHref,
+  CTA_TARGET,
+  ctaTarget,
+  isCurrent,
+  NAV,
+  navHref,
+} from '@/lib/nav';
 
 describe('navHref', () => {
   it.each([
@@ -11,10 +18,10 @@ describe('navHref', () => {
   });
 
   it.each([
-    ['en', '/book'],
-    ['es', '/es/reservar'],
+    ['en', '/contact?door=book'],
+    ['es', '/es/contacto?door=book'],
   ] as const satisfies readonly (readonly [Locale, string])[])(
-    'points the CTA in %s at the booking page',
+    'points the CTA in %s at the booking door',
     (locale, expected) => {
       expect(navHref(locale, CTA_TARGET)).toBe(expected);
     },
@@ -28,10 +35,10 @@ describe('ctaTarget', () => {
   });
 
   it.each([
-    ['en', '/book'],
-    ['es', '/es/reservar'],
+    ['en', '/contact?door=book'],
+    ['es', '/es/contacto?door=book'],
   ] as const satisfies readonly (readonly [Locale, string])[])(
-    'sends the CTA in %s to the booking page once it is published',
+    'sends the CTA in %s to the booking door once it is published',
     (locale, expected) => {
       expect(navHref(locale, ctaTarget(flags(true)))).toBe(expected);
     },
@@ -55,5 +62,23 @@ describe('isCurrent', () => {
 
   it('marks nothing without a current page', () => {
     expect(isCurrent({ page: 'pricing' }, undefined)).toBe(false);
+  });
+
+  it('never marks a door, not even on its own page', () => {
+    expect(isCurrent({ page: 'contact', door: 'book' }, 'contact')).toBe(false);
+    expect(isCurrent({ page: 'contact' }, 'contact')).toBe(true);
+  });
+});
+
+describe('bookingHref', () => {
+  it('opens the book door, with a time picked when given', () => {
+    expect(bookingHref('en')).toBe('/contact?door=book');
+    expect(bookingHref('es')).toBe('/es/contacto?door=book');
+    expect(bookingHref('en', 1794211200000)).toBe(
+      '/contact?door=book&slot=1794211200000',
+    );
+    expect(bookingHref('es', 1794211200000)).toBe(
+      '/es/contacto?door=book&slot=1794211200000',
+    );
   });
 });

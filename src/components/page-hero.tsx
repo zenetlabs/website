@@ -25,7 +25,7 @@ export function PageHero({
 }: {
   breadcrumb?: ReactNode;
   title: TitleParts;
-  lead: string;
+  lead?: string;
   actions?: ReactNode;
   stage?: ReactNode;
   aside?: ReactNode;
@@ -49,7 +49,7 @@ export function PageHero({
           <h1 id="page-title" className={breadcrumb ? 'mt-6 md:mt-8' : ''}>
             <EmphasisTitle parts={title} />
           </h1>
-          <p className={`mt-4 md:mt-6 ${LEAD}`}>{lead}</p>
+          {lead ? <p className={`mt-4 md:mt-6 ${LEAD}`}>{lead}</p> : null}
           {actions}
         </div>
         {stage ? <div className="inner-hero-stage">{stage}</div> : null}

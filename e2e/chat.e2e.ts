@@ -571,10 +571,10 @@ test.describe('booking from the chat', () => {
       )) {
         expect(href).toMatch(
           new RegExp(
-            `^${locale === 'en' ? '' : '/es'}/(book|reservar)\\?slot=\\d+$`,
+            `^${locale === 'en' ? '/contact' : '/es/contacto'}\\?door=book&slot=\\d+$`,
           ),
         );
-        expect(starts.has(Number(href.split('=')[1]))).toBe(true);
+        expect(starts.has(Number(href.split('slot=')[1]))).toBe(true);
       }
       const reply = page
         .getByRole('log')
@@ -583,7 +583,10 @@ test.describe('booking from the chat', () => {
       await expect(reply).not.toContainText('- ');
       await expect(
         slots.getByRole('link', { name: copy.slots.seeAll }),
-      ).toBeVisible();
+      ).toHaveAttribute(
+        'href',
+        locale === 'en' ? '/contact?door=book' : '/es/contacto?door=book',
+      );
       await chips.first().click();
       await expect(
         page.getByRole('heading', { name: copy.booking.title }),
@@ -649,6 +652,35 @@ test.describe('booking from the chat', () => {
     })();
     expect(owner?.subject).toContain('— chat');
     expect(owner?.text).toContain('#conversation');
+  });
+
+  test('on /contact, "See all times" opens the book door in place and keeps what was typed', async ({
+    page,
+  }) => {
+    await gotoHydrated(page, '/contact');
+    const typed = page.locator('#door-message textarea');
+    await typed.fill('Typed before the chat.');
+    await page.getByRole('button', { name: LAUNCHER.en }).click();
+    await expect(
+      page.getByRole('dialog', { name: COPY.en.title }),
+    ).toBeVisible();
+    await say(page, 'en', 'What times are free next week?');
+    const before = page.url();
+    await page
+      .locator('[data-chat-slots]')
+      .getByRole('link', { name: en.slots.seeAll })
+      .click();
+    await expect(
+      page.getByRole('dialog', { name: COPY.en.title }),
+    ).toBeHidden();
+    await expectDoorOpen(page, 'book');
+    await expect(page.locator('#door-book-tab')).toBeFocused();
+    expect(page.url()).toBe(before);
+    await expect(page.locator('#door-book [data-booking="open"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.locator('#door-message-tab').click();
+    await expect(typed).toHaveValue('Typed before the chat.');
   });
 
   test('"Not now" dismisses the card and books nothing', async ({ page }) => {

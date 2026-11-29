@@ -4,18 +4,6 @@ import type { BookPageContent } from '@/content/types';
 
 // TODO(albert): review the copy, including "free, no commitment" and the call being the step before the paid diagnostic
 export const bookPage = {
-  meta: {
-    title: 'Book a call',
-    metaTitle: 'Book a 30-minute call | Zenet Labs',
-    description:
-      'Pick a time for a free 30-minute video call with Zenet Labs about the manual work in your company. No account needed; we email you a link to confirm.',
-  },
-  breadcrumb: { label: 'Breadcrumb' },
-  title: {
-    before: 'Thirty minutes to find the ',
-    emphasis: 'right',
-    after: ' first job',
-  },
   lead: 'Tell us where your team copies data by hand. We will say honestly whether automating it makes sense, and what the first step would be.',
   facts: [
     { id: 'duration', label: 'Duration', value: '30 minutes' },

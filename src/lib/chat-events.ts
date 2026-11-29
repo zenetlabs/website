@@ -2,8 +2,11 @@ import { AGENT_MESSAGE_MAX } from '@/lib/contact-draft';
 import type { GuardError } from '@/lib/guard-error';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
-import type { NavigateSection } from '@/lib/navigate';
-import { PAGE_IDS, type PageId } from '@/lib/page-registry';
+import {
+  NAVIGATE_TARGETS,
+  type NavigateSection,
+  type NavigateTarget,
+} from '@/lib/navigate';
 
 export type ChatError = GuardError | 'session' | 'session-full' | 'budget';
 
@@ -42,7 +45,7 @@ export type ChatEvent =
   | { t: 'text'; v: string }
   | {
       t: 'navigate';
-      page: PageId;
+      page: NavigateTarget;
       section?: NavigateSection;
       href: string;
     }
@@ -84,7 +87,7 @@ export function isChatEvent(value: unknown): value is ChatEvent {
     case 'navigate':
       return (
         typeof value.href === 'string' &&
-        PAGE_IDS.some((page) => page === value.page)
+        NAVIGATE_TARGETS.some((page) => page === value.page)
       );
     case 'confirm_booking':
       return (

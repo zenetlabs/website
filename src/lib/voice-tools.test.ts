@@ -1,20 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { voiceCopy as en } from '@/content/en/voice';
 import { voiceCopy as es } from '@/content/es/voice';
-import { contactFormAsks } from '@/lib/contact-door';
+import { contactDoorAsk } from '@/lib/contact-door';
 import {
   contactDraftTool,
   navigateTool,
   pendingLabel,
 } from '@/lib/voice-tools';
 
-function tool(locale: 'en' | 'es' = 'en') {
+function tool(locale: 'en' | 'es' = 'en', pathname = '/') {
   const push = vi.fn();
   const onOpened = vi.fn();
   const run = navigateTool({
     locale,
     copy: locale === 'en' ? en : es,
     push,
+    pathname: () => pathname,
     onOpened,
   });
   return { run, push, onOpened };
@@ -46,6 +47,40 @@ describe('navigateTool', () => {
     expect(await run({ page: 'verifactu' })).toBe('not_available');
     expect(push).not.toHaveBeenCalled();
     expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  it('opens the booking door from another page', async () => {
+    const { run, push, onOpened } = tool('es', '/es/precios');
+    const before = contactDoorAsk().count;
+    expect(await run({ page: 'book' })).toBe('opened');
+    expect(push).toHaveBeenCalledWith('/es/contacto?door=book');
+    expect(onOpened).toHaveBeenCalledWith(es.pages.book);
+    expect(contactDoorAsk().count).toBe(before);
+  });
+
+  it('opens the booking door in place on the contact page', async () => {
+    for (const [locale, path] of [
+      ['en', '/contact'],
+      ['es', '/es/contacto'],
+    ] as const) {
+      const { run, push, onOpened } = tool(locale, path);
+      const before = contactDoorAsk().count;
+      expect(await run({ page: 'book' })).toBe('opened');
+      expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'book' });
+      expect(push).not.toHaveBeenCalled();
+      expect(onOpened).toHaveBeenCalledWith(
+        (locale === 'en' ? en : es).pages.book,
+      );
+    }
+  });
+
+  it('opens the message door in place for the contact page while on it', async () => {
+    const { run, push, onOpened } = tool('es', '/es/contacto');
+    const before = contactDoorAsk().count;
+    expect(await run({ page: 'contact' })).toBe('opened');
+    expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'message' });
+    expect(push).not.toHaveBeenCalled();
+    expect(onOpened).toHaveBeenCalledWith(es.pages.contact);
   });
 
   it.each([
@@ -134,9 +169,9 @@ describe('contactDraftTool', () => {
       ['es', '/es/contacto'],
     ] as const) {
       const { run, push, onOpened } = draft(locale, path);
-      const before = contactFormAsks();
+      const before = contactDoorAsk().count;
       expect(await run({ message: 'Hola' })).toBe('already_open');
-      expect(contactFormAsks()).toBe(before + 1);
+      expect(contactDoorAsk().count).toBe(before + 1);
       expect(push).not.toHaveBeenCalled();
       expect(onOpened).not.toHaveBeenCalled();
     }
@@ -144,9 +179,9 @@ describe('contactDraftTool', () => {
 
   it('does not ask the contact page to open its form off the contact page', async () => {
     const { run } = draft('en', '/pricing');
-    const before = contactFormAsks();
+    const before = contactDoorAsk().count;
     await run({ message: 'Sync Xero' });
-    expect(contactFormAsks()).toBe(before);
+    expect(contactDoorAsk().count).toBe(before);
   });
 
   it.each([

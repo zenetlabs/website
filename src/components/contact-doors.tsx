@@ -9,17 +9,18 @@ import {
 } from 'react';
 import type { ContactDoorId, DoorCopy } from '@/content/types';
 import {
-  contactFormAsks,
+  contactDoorAsk,
   doorPanelId,
   doorTabId,
-  subscribeContactForm,
+  NO_ASK,
+  subscribeContactDoor,
 } from '@/lib/contact-door';
 import { isPlainClick } from '@/lib/plain-click';
 import { track } from '@/lib/track';
 
 export type ContactDoorItem = {
   id: ContactDoorId;
-  copy: DoorCopy;
+  copy: DoorCopy & { short: string };
   icon: ReactNode;
   panel: ReactNode;
   // Shown in place of `panel` until the door has been opened once
@@ -65,34 +66,44 @@ function targetIndex(key: string, at: number, count: number): number | null {
 // The contact page's doors: tabs with automatic activation over panels that
 // are all in the page. The server render is plain in-page links (the closed
 // panels are hidden by CSS, and shown again without JavaScript); the tab roles
-// arrive with hydration. Every visit opens the message door, and an agent
-// pointing at the message box opens it again.
+// arrive with hydration. A visit opens the door the URL asks for, else the
+// message door; an agent pointing at a door (the message box, the booking
+// tool) opens it again.
 export function ContactDoors({
   items,
+  initial,
   labelledBy,
 }: {
   items: readonly ContactDoorItem[];
+  initial: ContactDoorId;
   labelledBy: string;
 }) {
   const hydrated = useHydrated();
-  const asks = useSyncExternalStore(
-    subscribeContactForm,
-    contactFormAsks,
-    () => 0,
+  const ask = useSyncExternalStore(
+    subscribeContactDoor,
+    contactDoorAsk,
+    () => NO_ASK,
   );
-  const [choice, setChoice] = useState<{ id: ContactDoorId; at: number }>({
-    id: 'message',
-    at: 0,
-  });
-  const [visited, setVisited] = useState<readonly ContactDoorId[]>([]);
+  // Seeded with the asks made before this page (on another page, or a
+  // previous visit), so only a new one moves the door.
+  const [choice, setChoice] = useState<{ id: ContactDoorId; at: number }>(
+    () => ({ id: initial, at: contactDoorAsk().count }),
+  );
+  const [visited, setVisited] = useState<readonly ContactDoorId[]>([initial]);
   const tabs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const open = choice.at === asks ? choice.id : 'message';
+  // An ask for a door the page does not show (the message door on a confirm
+  // view) keeps the current one.
+  const asked =
+    choice.at !== ask.count && items.some((item) => item.id === ask.door);
+  const open = asked ? ask.door : choice.id;
   const tabbed = hydrated && items.length > 1;
+  // A door once opened keeps its panel (and what was typed in it), whoever
+  // opened it: the visitor, the URL or an agent.
+  if (!visited.includes(open)) setVisited([...visited, open]);
 
   function choose(id: ContactDoorId) {
     if (id === open) return;
-    setChoice({ id, at: asks });
-    setVisited((known) => (known.includes(id) ? known : [...known, id]));
+    setChoice({ id, at: ask.count });
     track('cta_click', { cta_id: `contact_door_${id}` });
   }
 
@@ -136,7 +147,8 @@ export function ContactDoors({
               onKeyDown={(event) => onKeyDown(event, index)}
             >
               {item.icon}
-              <span>
+              <span className="door-short">{item.copy.short}</span>
+              <span className="door-full">
                 <span className="block">{item.copy.title}</span>
                 <span className="door-text">{item.copy.text}</span>
               </span>

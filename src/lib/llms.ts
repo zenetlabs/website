@@ -68,6 +68,7 @@ import {
 } from '@/lib/i18n';
 import { isMeasured, metricText } from '@/lib/metrics';
 import { formatPrice, formatPriceSummary } from '@/lib/money';
+import { bookingHref } from '@/lib/nav';
 import { pageLead } from '@/lib/page-lead';
 import {
   HOLDED_PAGE_IDS,
@@ -289,7 +290,7 @@ function pagesLines(
 export function metaOf(
   locale: Locale,
   page: PageId,
-  { book, calculator, contact, casesHub, hub, pages, landing }: ServiceBodies,
+  { calculator, contact, casesHub, hub, pages, landing }: ServiceBodies,
 ): { title: string; description: string } {
   if (page === 'services') return contentMeta(hub.meta);
   if (isServicePage(page)) return contentMeta(pages[page].meta);
@@ -303,7 +304,6 @@ export function metaOf(
   if (page === 'pricing') return contentMeta(BODIES[locale].pricing.meta);
   if (page === 'about') return contentMeta(BODIES[locale].about.meta);
   if (page === 'calculator') return contentMeta(calculator.meta);
-  if (page === 'book') return contentMeta(book.meta);
   if (page === 'privacy' || page === 'cookies') {
     return contentMeta(LEGAL_META[locale][legalMetaKey(page)]);
   }
@@ -353,8 +353,8 @@ function contactLines(
   return [
     `- [${copy.labels.email}](mailto:${PUBLIC_EMAIL}): ${home.contact.human}`,
     `- [${copy.labels.form}](${pageUrl(locale, 'contact')}): ${home.contact.lead}`,
-    ...(isPublished('book', site)
-      ? [`- [${book.llms}](${pageUrl(locale, 'book')}): ${book.lead}`]
+    ...(site.booking.published
+      ? [`- [${book.llms}](${SITE.url}${bookingHref(locale)}): ${book.lead}`]
       : []),
   ];
 }

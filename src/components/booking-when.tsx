@@ -1,6 +1,6 @@
 // The time being booked, on `agent-soft`: the label read aloud, the time,
 // and the format or zone under it (the chat's card and the WebMCP dialog;
-// /book draws its own summary, with the label shown and announced, in its own
+// The booking door draws its own summary, with the label shown and announced, in its own
 // chunk to keep this module out of the page's first JavaScript).
 export function BookingWhen({
   label,

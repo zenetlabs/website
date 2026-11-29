@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 import {
+  BOOKING_URLS,
   CALCULATOR_RESULTS,
   deferredScripts,
   gotoHydrated,
@@ -12,7 +13,7 @@ import {
   waitForHydration,
 } from './helpers';
 
-for (const url of [...PAGES, ...CALCULATOR_RESULTS]) {
+for (const url of [...PAGES, ...BOOKING_URLS, ...CALCULATOR_RESULTS]) {
   test(`${url} hydrates without errors`, async ({ page }) => {
     const problems: string[] = [];
     page.on('pageerror', (error) =>
@@ -43,6 +44,7 @@ const SWITCHES: ReadonlyArray<Switch> = [
     [pair.es, 'English', pair.en, 'en'],
   ]),
   ['/privacy?x=1', 'Español', '/es/privacidad?x=1', 'es'],
+  ['/contact?door=book', 'Español', '/es/contacto?door=book', 'es'],
   ...HOLDED_PAGES.map(
     (path): Switch => [path, 'English', '/services/integrations', 'en'],
   ),

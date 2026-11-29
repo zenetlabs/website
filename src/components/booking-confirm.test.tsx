@@ -76,7 +76,7 @@ describe('BookingConfirm', () => {
     window.history.replaceState(
       null,
       '',
-      `/book?confirm=${TOKEN}&outcome=booked`,
+      `/contact?confirm=${TOKEN}&door=book&outcome=booked`,
     );
     show('pending', 'en', 'booked');
     expect(trackBookingConfirm).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe('BookingConfirm', () => {
     show('confirmed', 'en', 'booked');
     expect(trackBookingConfirm).toHaveBeenCalledTimes(1);
     expect(trackBookingConfirm).toHaveBeenCalledWith('chat');
-    expect(window.location.search).toBe(`?confirm=${TOKEN}`);
+    expect(window.location.search).toBe(`?confirm=${TOKEN}&door=book`);
   });
 
   it('offers the button again when the calendar did not answer, with the deadline', () => {
@@ -139,7 +139,7 @@ describe('BookingConfirm', () => {
       show(state, 'es');
       expect(
         screen.getByRole('link', { name: 'Ver horas libres' }),
-      ).toHaveAttribute('href', '/es/reservar');
+      ).toHaveAttribute('href', '/es/contacto?door=book');
     },
   );
 });

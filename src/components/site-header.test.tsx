@@ -68,14 +68,15 @@ describe('SiteHeader', () => {
     expect(details.open).toBe(false);
   });
 
-  it('marks the call-to-action as current on its own page only', () => {
+  it('never marks the call-to-action current: it opens a door of the contact page', () => {
     const ctas = () =>
       Array.from(document.querySelectorAll('a[data-cta^="header"]'));
-    matched.page = 'book';
+    matched.page = 'contact';
     const { unmount } = render(<SiteHeader locale="en" />);
     expect(ctas()).toHaveLength(2);
     for (const link of ctas()) {
-      expect(link).toHaveAttribute('aria-current', 'page');
+      expect(link).toHaveAttribute('href', '/contact?door=book');
+      expect(link).not.toHaveAttribute('aria-current');
     }
     unmount();
     matched.page = 'pricing';

@@ -133,7 +133,7 @@ function moved(model: CalendarModel, at: number, key: string): number | null {
 // their reason), then the chosen day's times as real radios, never
 // `required`: a hidden day cannot show the browser's message, so the form
 // asks for a time itself.
-// `picked` may be a slot from the home desk (`/book?slot=`); its day opens.
+// `picked` may be a slot from the home desk (`?door=book&slot=`); its day opens.
 export function SlotPicker({
   slots,
   calendar,

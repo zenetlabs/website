@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webmcpCopy as en } from '@/content/en/webmcp';
 import { webmcpCopy as es } from '@/content/es/webmcp';
-import { contactFormAsks } from '@/lib/contact-door';
+import { contactDoorAsk } from '@/lib/contact-door';
 import { isRecord } from '@/lib/is-record';
 import type { BookingRequest, MountDialog } from '@/lib/webmcp/confirmation';
 import {
@@ -437,6 +437,29 @@ describe('executorsFor', () => {
     run.tasks[0]?.();
     expect(run.assign).toHaveBeenCalledWith('/pricing');
   });
+
+  it('opens the booking door in place on the contact page', async () => {
+    const run = deps(() => json({}), '/es/contacto');
+    const before = contactDoorAsk().count;
+    const envelope = await executorsFor(run.value).navigate({ page: 'book' });
+    expect(envelope).toEqual({
+      ok: true,
+      result: { url: '/es/contacto?door=book', current: true },
+    });
+    expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'book' });
+    expect(run.tasks).toHaveLength(0);
+  });
+
+  it('sends book to the booking door elsewhere', async () => {
+    const run = deps(() => json({}), '/pricing');
+    const envelope = await executorsFor(run.value).navigate({ page: 'book' });
+    expect(envelope).toEqual({
+      ok: true,
+      result: { url: '/contact?door=book' },
+    });
+    run.tasks[0]?.();
+    expect(run.assign).toHaveBeenCalledWith('/contact?door=book');
+  });
 });
 
 describe('the reading tools', () => {
@@ -489,12 +512,12 @@ describe('open_contact_form', () => {
       ['/es/contacto', '/es/contacto'],
     ] as const) {
       const run = deps(() => json({}), path);
-      const before = contactFormAsks();
+      const before = contactDoorAsk().count;
       const envelope = await executorsFor(run.value).open_contact_form({
         message: 'Hola',
       });
       expect(envelope).toEqual({ ok: true, result: { url, current: true } });
-      expect(contactFormAsks()).toBe(before + 1);
+      expect(contactDoorAsk().count).toBe(before + 1);
       expect(run.tasks).toEqual([]);
       expect(run.assign).not.toHaveBeenCalled();
     }

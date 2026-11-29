@@ -98,9 +98,7 @@ export async function confirmLinkFor(email: string): Promise<string> {
     const mail = (await sentFor(email))
       .filter((entry) => entry.subject?.startsWith('Confirm'))
       .at(-1);
-    const link = /(https?:\/\/\S+\?confirm=[\w.-]+)/.exec(
-      mail?.text ?? '',
-    )?.[1];
+    const link = /(https?:\/\/\S+\?confirm=\S+)/.exec(mail?.text ?? '')?.[1];
     // The link counts once its hash is stored, a moment after Resend took the email.
     if (link && (await linkState(link)) !== 'invalid') return link;
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -110,7 +108,7 @@ export async function confirmLinkFor(email: string): Promise<string> {
 
 export function confirmLinksFor(mails: readonly FakeEmail[]): string[] {
   return mails.flatMap((mail) => {
-    const link = /(https?:\/\/\S+\?confirm=[\w.-]+)/.exec(mail.text ?? '')?.[1];
+    const link = /(https?:\/\/\S+\?confirm=\S+)/.exec(mail.text ?? '')?.[1];
     return link ? [link] : [];
   });
 }

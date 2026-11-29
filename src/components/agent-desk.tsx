@@ -2,7 +2,6 @@ import { type ReactNode, useRef } from 'react';
 import { DeskChat } from '@/components/desk-chat';
 import type { DeskCopy } from '@/content/types';
 import type { Locale } from '@/lib/i18n';
-import { isPublished } from '@/lib/page-registry';
 import { SITE } from '@/lib/site';
 
 // The working desk of a hero: one surface, the conversation above and the
@@ -21,7 +20,7 @@ export function AgentDesk({
   contact?: boolean;
 }) {
   const desk = useRef<HTMLElement>(null);
-  const booking = isPublished('book', SITE);
+  const booking = SITE.booking.published;
 
   return (
     <section

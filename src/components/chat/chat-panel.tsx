@@ -19,7 +19,7 @@ import { LazyTurnstile } from '@/components/form-parts';
 import { useSheetDrag } from '@/components/sheet-drag';
 import { SECONDARY_BUTTON_SM } from '@/components/ui';
 import { useChallengeOnDemand } from '@/components/use-challenge-on-demand';
-import type { ChatCopy } from '@/content/types';
+import type { ChatCopy, ContactDoorId } from '@/content/types';
 import { CHAT_LIMITS } from '@/lib/assistant-limits';
 import {
   addNotice,
@@ -34,10 +34,10 @@ import {
   unsentMessage,
   useChatState,
 } from '@/lib/chat-store';
-import { keepFocus } from '@/lib/contact-door';
+import { keepFocus, openDoorOrUrl } from '@/lib/contact-door';
 import type { Locale } from '@/lib/i18n';
-import { contactWithMessage } from '@/lib/nav';
-import { pagePath } from '@/lib/page-registry';
+import { bookingHref, contactWithMessage, navHref } from '@/lib/nav';
+import { navigateDoor } from '@/lib/navigate';
 import { isPlainClick } from '@/lib/plain-click';
 import { openVoice, voiceAvailable } from '@/lib/voice-entry';
 
@@ -189,10 +189,15 @@ function ChatPerson({
   copy,
   locale,
   booking,
+  onOpenDoor,
 }: {
   copy: ChatCopy;
   locale: Locale;
   booking: boolean;
+  onOpenDoor: (
+    door: ContactDoorId,
+    event: MouseEvent<HTMLAnchorElement>,
+  ) => void;
 }) {
   return (
     <div className="chat-person" data-chat-person>
@@ -203,7 +208,10 @@ function ChatPerson({
         {copy.person.text}
       </p>
       <a
-        href={pagePath(locale, booking ? 'book' : 'contact')}
+        href={
+          booking ? bookingHref(locale) : navHref(locale, { page: 'contact' })
+        }
+        onClick={(event) => onOpenDoor(booking ? 'book' : 'message', event)}
         className="chat-person-link"
       >
         {booking ? copy.person.book : copy.person.write}
@@ -222,6 +230,7 @@ function ChatLog({
   onNavigate,
   onPickSlot,
   onOpen,
+  onSeeAll,
   onContact,
 }: {
   copy: ChatCopy;
@@ -236,6 +245,7 @@ function ChatLog({
   ) => void;
   onPickSlot: (start: number) => void;
   onOpen: (href: string, event: MouseEvent<HTMLAnchorElement>) => void;
+  onSeeAll: (event: MouseEvent<HTMLAnchorElement>) => void;
   onContact: boolean;
 }) {
   // The turn's chips show once the reply settles (a booking proposed later in
@@ -294,7 +304,7 @@ function ChatLog({
                     zone={item.zone}
                     starts={item.starts}
                     onPick={onPickSlot}
-                    onOpen={onOpen}
+                    onSeeAll={onSeeAll}
                   />
                 </li>
               );
@@ -383,6 +393,7 @@ function ChatAlerts({
   unsent,
   canRetry,
   onRetry,
+  onBook,
 }: {
   copy: ChatCopy;
   locale: Locale;
@@ -391,6 +402,7 @@ function ChatAlerts({
   unsent: string | null;
   canRetry: boolean;
   onRetry: () => void;
+  onBook: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const showFallback = state.failure !== null && FALLBACK.has(state.failure);
   // The contact link carries what the visitor typed, so it is never lost.
@@ -411,6 +423,7 @@ function ChatAlerts({
             booking={booking}
             labels={copy.fallback}
             message={message}
+            onBook={onBook}
           />
         </div>
       ) : null}
@@ -435,6 +448,7 @@ function ChatAlerts({
             booking={booking}
             labels={copy.fallback}
             message={message}
+            onBook={onBook}
           />
         </div>
       ) : null}
@@ -554,7 +568,7 @@ export function ChatPanel({
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
   // On the contact page the draft is pasted into its form, not linked.
-  const onContact = location.pathname === pagePath(locale, 'contact');
+  const onContact = location.pathname === navHref(locale, { page: 'contact' });
   const challenge = useChallengeOnDemand('chat');
   const input = useRef<HTMLTextAreaElement>(null);
   const motion = usePanelMotion(from);
@@ -566,6 +580,8 @@ export function ChatPanel({
   });
   const opened = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
+  // Set when the panel opened a contact door in place: focus goes to its tab
+  const doorOpened = useRef(false);
   const titleId = useId();
   const noticeId = useId();
   const inputId = useId();
@@ -639,8 +655,21 @@ export function ChatPanel({
     router.history.push(href);
   }
 
+  // A door of the contact page: there it opens in place (a push to the same
+  // page would not open it, and would drop what the visitor typed).
+  function openDoor(door: ContactDoorId, event: MouseEvent<HTMLAnchorElement>) {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    dialogRef.current?.close();
+    const url = openDoorOrUrl(locale, location.pathname, door);
+    if (url === null) doorOpened.current = true;
+    else router.history.push(url);
+  }
+
   function navigate(item: NavigateItem, event: MouseEvent<HTMLAnchorElement>) {
-    open(item.href, event);
+    const door = navigateDoor(item.page);
+    if (door === null) open(item.href, event);
+    else openDoor(door, event);
   }
 
   return (
@@ -662,7 +691,8 @@ export function ChatPanel({
       onClose={() => {
         // A check still running goes with the panel: no failure on reopening.
         challenge.cancel();
-        keepFocus(opener.current);
+        keepFocus(opener.current, doorOpened.current);
+        doorOpened.current = false;
         onClose();
       }}
       aria-labelledby={titleId}
@@ -705,6 +735,7 @@ export function ChatPanel({
               ticking={challenge.interactive}
               onNavigate={navigate}
               onOpen={open}
+              onSeeAll={(event) => openDoor('book', event)}
               onContact={onContact}
               onPickSlot={(start) => {
                 proposeSlot(start);
@@ -733,7 +764,12 @@ export function ChatPanel({
                   canSend={canQueue}
                   onPick={(text) => submit(text, false)}
                 />
-                <ChatPerson copy={copy} locale={locale} booking={booking} />
+                <ChatPerson
+                  copy={copy}
+                  locale={locale}
+                  booking={booking}
+                  onOpenDoor={openDoor}
+                />
               </>
             ) : null}
             {state.proposal === null ? null : (
@@ -764,6 +800,7 @@ export function ChatPanel({
               unsent={draft.trim() === '' ? null : draft.trim()}
               canRetry={canSendText(draft)}
               onRetry={tryAgain}
+              onBook={(event) => openDoor('book', event)}
             />
           </div>
         </div>

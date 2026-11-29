@@ -34,7 +34,7 @@ export function ContactIntro({ copy, id }: { copy: ContactCopy; id?: string }) {
           {PUBLIC_EMAIL}
         </a>
       </p>
-      {copy.book && cta.page === 'book' ? (
+      {copy.book && cta.door === 'book' ? (
         <p className="mt-4">
           <CtaLink
             cta="contact_book"

@@ -21,7 +21,7 @@ export type CalendarDay = {
   holidays: CalendarHoliday[];
 };
 
-// What /book needs besides the free slots to say why a day is closed:
+// What the booking door needs besides the free slots to say why a day is closed:
 // `from` is the first bookable instant (the notice), `to` the horizon end,
 // `weekdays` the ISO weekdays with calls.
 export type BookingCalendar = {

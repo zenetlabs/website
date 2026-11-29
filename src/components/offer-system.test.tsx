@@ -40,7 +40,10 @@ const OFFER = {
   ],
 } as const;
 
-const BOOK = { en: '/book', es: '/es/reservar' } as const;
+const BOOK = {
+  en: '/contact?door=book',
+  es: '/es/contacto?door=book',
+} as const;
 const CONTACT = { en: '/contact', es: '/es/contacto' } as const;
 
 describe.each([
@@ -83,7 +86,7 @@ describe.each([
     }
   });
 
-  it('books the diagnostic through the booking page, or the contact page while booking is off', () => {
+  it('books the diagnostic through the booking door, or the contact page while booking is off', () => {
     const { unmount } = view(BOOKING);
     expect(
       screen.getByRole('link', { name: home.services.book }),

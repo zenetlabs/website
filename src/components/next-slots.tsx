@@ -2,16 +2,15 @@ import { CtaLink } from '@/components/cta-link';
 import { SECONDARY_BUTTON } from '@/components/ui';
 import type { DeskCopy } from '@/content/types';
 import type { Locale } from '@/lib/i18n';
-import { navHref } from '@/lib/nav';
+import { bookingHref, navHref } from '@/lib/nav';
 import { useNextSlots } from '@/lib/next-slots';
-import { pagePath } from '@/lib/page-registry';
 import { useNear } from '@/lib/use-near';
 
 type SlotCopy = DeskCopy['slots'];
 
 // Booking is published: the next real times arrive after load and idle, in a
 // row that keeps its height in every state. Until then, or when the fetch
-// fails or finds nothing, one link opens all times on /book.
+// fails or finds nothing, one link opens all times on the booking door.
 function LiveSlots({
   copy,
   locale,
@@ -22,7 +21,7 @@ function LiveSlots({
   enabled: boolean;
 }) {
   const state = useNextSlots(locale, enabled);
-  const book = pagePath(locale, 'book');
+  const book = bookingHref(locale);
   const ready = state.status === 'ready' ? state : null;
   return (
     <>

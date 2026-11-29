@@ -36,9 +36,9 @@ const BROWSER = {
   turnstileToken: 'token',
   website: '',
   attribution: {
-    landing: '/book?utm_source=news&gclid=g1',
+    landing: '/contact?door=book&utm_source=news&gclid=g1',
     referrer: '',
-    page: '/book',
+    page: '/contact',
   },
   surface: 'page',
 };
@@ -588,7 +588,7 @@ describe('the browser booking path', () => {
       const request = new Request(`${ORIGIN}/api/tools/${name}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: name === 'get_page' ? '{"page":"book"}' : '{}',
+        body: name === 'get_page' ? '{"page":"legalNotice"}' : '{}',
       });
       return handleToolRequest(request, name, limited).then((response) => ({
         status: response.status,
@@ -866,7 +866,7 @@ describe('the browser booking path', () => {
       source: 'booking',
       utm_source: 'news',
       gclid: 'g1',
-      submit_page: '/book',
+      submit_page: '/contact',
     });
     expect(await DB.prepare('SELECT channel FROM bookings').first()).toEqual({
       channel: 'web',

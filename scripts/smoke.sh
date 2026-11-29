@@ -95,6 +95,18 @@ body_contains() {
   grep -qF "$2" <<<"$body"
 }
 
+body_lacks() {
+  local body
+  body=$(curl -fs --max-time 20 "$1") || return 1
+  [ -n "$body" ] && ! grep -qF "$2" <<<"$body"
+}
+
+body_matches() {
+  local body
+  body=$(curl -fs --max-time 20 "$1") || return 1
+  grep -qE "$2" <<<"$body"
+}
+
 body_has_html() {
   local body
   body=$(curl -fs --compressed -H 'Accept: text/html' --max-time 20 "$1") || return 1
@@ -155,9 +167,8 @@ for path in /pricing/calculator /es/precios/calculadora; do
   attempt "calculator ${path} is listed in the sitemap if and only if it answers 200" listed_iff_200 "$path"
 done
 
-for path in /book /es/reservar; do
-  attempt "booking ${path} is listed in the sitemap if and only if it answers 200" listed_iff_200 "$path"
-done
+attempt "the sitemap does not list /book" body_lacks "${SITE}/sitemap.xml" '/book</loc>'
+attempt "the sitemap does not list /es/reservar" body_lacks "${SITE}/sitemap.xml" '/es/reservar</loc>'
 
 attempt "api health answers (prints the booking state)" health_shows
 attempt "tools manifest lists get_pricing" body_contains "${SITE}/api/tools" '"get_pricing"'
@@ -170,8 +181,8 @@ attempt "search_site answers 200" post_json_status_is 200 "${SITE}/api/tools/sea
 attempt "get_page reads the pricing page" post_json_body_contains "${SITE}/api/tools/get_page" '{"page":"pricing"}' '"status":"page"'
 if grep -qF '"booking":true' <<<"$(curl -s --max-time 20 "${SITE}/api/health")"; then
   attempt "tools manifest lists book_meeting" body_contains "${SITE}/api/tools" '"book_meeting"'
-  attempt "200 ${SITE}/book" status_is 200 "${SITE}/book"
-  attempt "200 ${SITE}/es/reservar" status_is 200 "${SITE}/es/reservar"
+  attempt "200 ${SITE}/contact?door=book shows the booking tool" body_matches "${SITE}/contact?door=book" 'data-booking="(open|unavailable)"'
+  attempt "200 ${SITE}/es/contacto?door=book shows the booking tool" body_matches "${SITE}/es/contacto?door=book" 'data-booking="(open|unavailable)"'
 fi
 attempt "book_meeting without Origin is 403" post_json_status_is 403 "${SITE}/api/tools/book_meeting" '{}'
 attempt "book_meeting with a wrong bearer is 401" post_json_status_is 401 "${SITE}/api/tools/book_meeting" '{}' -H 'Authorization: Bearer smoke-check'
@@ -220,10 +231,14 @@ for rule in \
   "/es/case-studies/viatsy|/es/casos/viatsy" \
   "/servicios/integraciones/holded-hubspot|/es/servicios/integraciones/holded-hubspot" \
   "/case-studies/viatsy/|/case-studies/viatsy" \
-  "/reservar|/book" \
-  "/es/book|/es/reservar" \
-  "/en/book|/book" \
-  "/book/|/book"; do
+  "/book|/contact?door=book" \
+  "/reservar|/contact?door=book" \
+  "/es/book|/es/contacto?door=book" \
+  "/en/book|/contact?door=book" \
+  "/book/|/contact?door=book" \
+  "/book.md|/contact.md" \
+  "/es/reservar|/es/contacto?door=book" \
+  "/book?confirm=00000000-0000-4000-8000-000000000000.smoke|/contact?confirm=00000000-0000-4000-8000-000000000000.smoke&door=book"; do
   attempt "301 ${SITE}${rule%%|*}" redirects_to "${SITE}${rule%%|*}" "${SITE}${rule#*|}"
 done
 

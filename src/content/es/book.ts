@@ -4,18 +4,6 @@ import type { BookPageContent } from '@/content/types';
 
 // TODO(albert): revisar el texto, incluido "gratis, sin compromiso" y que la llamada sea el paso previo al diagnóstico de pago
 export const bookPage = {
-  meta: {
-    title: 'Reservar una llamada',
-    metaTitle: 'Reserva una llamada de 30 minutos | Zenet Labs',
-    description:
-      'Elige hora para una videollamada gratuita de 30 minutos con Zenet Labs sobre el trabajo manual de tu empresa. Te enviamos un enlace para confirmarla.',
-  },
-  breadcrumb: { label: 'Ruta de navegación' },
-  title: {
-    before: 'Treinta minutos para elegir el ',
-    emphasis: 'primer',
-    after: ' trabajo',
-  },
   lead: 'Cuéntanos dónde tu equipo copia datos a mano. Te diremos con franqueza si merece la pena automatizarlo y cuál sería el primer paso.',
   facts: [
     { id: 'duration', label: 'Duración', value: '30 minutos' },

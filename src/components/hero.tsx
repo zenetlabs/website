@@ -7,7 +7,6 @@ import { LEAD, PRIMARY_BUTTON_FULL } from '@/components/ui';
 import type { HomeContent } from '@/content/types';
 import type { Locale } from '@/lib/i18n';
 import { CTA_TARGET, navHref } from '@/lib/nav';
-import { isPublished } from '@/lib/page-registry';
 import { SITE } from '@/lib/site';
 
 export function Hero({
@@ -60,7 +59,7 @@ export function Hero({
               <SlotRail
                 copy={desk.slots}
                 locale={locale}
-                booking={isPublished('book', SITE)}
+                booking={SITE.booking.published}
               />
             }
           />

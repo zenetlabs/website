@@ -375,14 +375,14 @@ test.describe('with modelContext', () => {
       });
     }
 
-    test('get_page refuses book and anything that is not a page id', async ({
+    test('get_page refuses book (a door, not a page) and anything that is not a page id', async ({
       page,
     }) => {
       await installModelContext(page);
       await gotoHydrated(page, '/');
       await registered(page);
       expect(await startCall(page, 'get_page', { page: 'book' })).toMatchObject(
-        { ok: true, result: { status: 'not_available' } },
+        { ok: false, error: 'invalid' },
       );
       expect(
         await startCall(page, 'get_page', { page: '/pricing' }),
@@ -492,6 +492,30 @@ test.describe('with modelContext', () => {
       expect(await page.evaluate(() => Reflect.get(window, 'marker'))).toBe(
         'same-document',
       );
+    });
+
+    test('opens the booking door: by URL elsewhere, in place on contact', async ({
+      page,
+    }) => {
+      await installModelContext(page);
+      await gotoHydrated(page, '/pricing');
+      await registered(page);
+      expect(await startCall(page, 'navigate', { page: 'book' })).toEqual({
+        ok: true,
+        result: { url: '/contact?door=book' },
+      });
+      await expect(page).toHaveURL(/\/contact\?door=book$/);
+      await gotoHydrated(page, '/contact');
+      await registered(page);
+      expect(await startCall(page, 'navigate', { page: 'book' })).toEqual({
+        ok: true,
+        result: { url: '/contact?door=book', current: true },
+      });
+      await expect(page.locator('#door-book-tab')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(new URL(page.url()).search).toBe('');
     });
 
     test('refuses unknown targets and URLs and stays put', async ({ page }) => {

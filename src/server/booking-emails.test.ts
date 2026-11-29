@@ -29,7 +29,7 @@ describe('the verify email', () => {
         'Hello,',
         '',
         'To book your 30-minute call with Zenet Labs (Tuesday 12 January, 5:00 pm, Asia/Singapore), confirm it here before 4:30 pm:',
-        `https://zenetlabs.com/book?confirm=${TOKEN}`,
+        `https://zenetlabs.com/contact?confirm=${TOKEN}&door=book`,
         '',
         "Until then we keep the time for you. If you don't confirm, it is released and nothing else happens.",
         '',
@@ -47,7 +47,9 @@ describe('the verify email', () => {
     expect(mail.subject).toBe(
       'Confirma tu llamada con Zenet Labs: martes 12 de enero, 17:00',
     );
-    expect(mail.text).toContain(`${preview}/es/reservar?confirm=${TOKEN}`);
+    expect(mail.text).toContain(
+      `${preview}/es/contacto?confirm=${TOKEN}&door=book`,
+    );
     expect(mail.text).toContain(`${preview}/es`);
     expect(mail.text).toContain('Si no has sido tú, ignóralo');
     expect(mail.text).toContain('confírmala aquí antes de las 16:30:');
@@ -59,12 +61,12 @@ describe('the cancelled email', () => {
     [
       'en',
       'Cancelled: your call with Zenet Labs, Tuesday 12 January, 5:00 pm',
-      '/book',
+      '/contact?door=book',
     ],
     [
       'es',
       'Cancelada: tu llamada con Zenet Labs, martes 12 de enero, 17:00',
-      '/es/reservar',
+      '/es/contacto?door=book',
     ],
   ] as const)(
     'writes %s with a link to pick another time',

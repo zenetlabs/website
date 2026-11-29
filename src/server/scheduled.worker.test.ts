@@ -286,7 +286,7 @@ describe('the booking jobs', () => {
       String(url).endsWith('/emails'),
     );
     expect(JSON.parse(String(sent?.[1]?.body)).text).toMatch(
-      /https:\/\/zenetlabs\.com\/book\?confirm=live\./,
+      /https:\/\/zenetlabs\.com\/contact\?confirm=live\.[\w-]+&door=book/,
     );
   });
 

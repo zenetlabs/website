@@ -7,7 +7,7 @@ import type {
   Urgency,
   Volume,
 } from '@/lib/calculator-answers';
-import type { NavigateSection } from '@/lib/navigate';
+import type { NavigateSection, NavigateTarget } from '@/lib/navigate';
 import type { LandingPageId, PageId, ServicePageId } from '@/lib/page-registry';
 import type { PortfolioKey } from '@/lib/portfolio';
 import type { WebMcpToolName } from '@/lib/webmcp/names';
@@ -369,7 +369,8 @@ export type ContactPageContent = {
   meta: PageMeta;
   title: TitleParts;
   lead: string;
-  doors: Record<ContactDoorId, DoorCopy>;
+  // `short` is the door's label in the phone row, below `md`
+  doors: Record<ContactDoorId, DoorCopy & { short: string }>;
   slots: DeskCopy['slots'];
   form: Omit<HomeContent['contact'], 'book' | 'human'>;
   next: ProcessCopy;
@@ -765,9 +766,6 @@ export type BookingConfirmCopy = {
 };
 
 export type BookPageContent = {
-  meta: PageMeta;
-  breadcrumb: { label: string };
-  title: TitleParts;
   lead: string;
   facts: readonly {
     id: 'duration' | 'where' | 'cost' | 'next';
@@ -878,7 +876,7 @@ export type ChatCopy = {
     book: string;
     form: string;
   };
-  pages: Record<PageId, string>;
+  pages: Record<NavigateTarget, string>;
   sections: Record<NavigateSection, string>;
   // The desk's booking copy and zone names, for the times drawn as chips.
   slots: DeskCopy['slots'];

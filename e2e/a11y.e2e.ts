@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import {
+  BOOKING_URLS,
   CALCULATOR_RESULTS,
   CASE_PAIR,
   CASES_HUB,
@@ -23,7 +24,13 @@ const VIEWPORTS = [
   { width: 412, height: 915 },
   { width: 1280, height: 900 },
 ];
-const URLS = [...PAGES, ...CALCULATOR_RESULTS, '/nope', '/es/nope'];
+const URLS = [
+  ...PAGES,
+  ...BOOKING_URLS,
+  ...CALCULATOR_RESULTS,
+  '/nope',
+  '/es/nope',
+];
 
 function axe(page: Page) {
   return new AxeBuilder({ page })
@@ -62,6 +69,11 @@ for (const door of ['book', 'ai'] as const) {
   }) => {
     await gotoHydrated(page, '/contact');
     await openDoor(page, door);
+    if (door === 'book') {
+      await expect(
+        page.locator('#door-book [data-booking="open"]'),
+      ).toBeVisible({ timeout: 15_000 });
+    }
     await settleAnimations(page);
     expect((await axe(page)).violations).toEqual([]);
   });

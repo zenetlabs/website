@@ -6,8 +6,7 @@ import { setChatSessionId } from '@/lib/chat-session';
 import { offeredTimes, withoutListedTimes } from '@/lib/chat-slot-text';
 import { showContactForm } from '@/lib/contact-door';
 import type { Locale } from '@/lib/i18n';
-import type { NavigateSection } from '@/lib/navigate';
-import type { PageId } from '@/lib/page-registry';
+import type { NavigateSection, NavigateTarget } from '@/lib/navigate';
 import { track } from '@/lib/track';
 
 type ItemBody =
@@ -16,7 +15,7 @@ type ItemBody =
   | { kind: 'contactDraft'; message: string }
   | {
       kind: 'navigate';
-      page: PageId;
+      page: NavigateTarget;
       section: NavigateSection | null;
       href: string;
     };

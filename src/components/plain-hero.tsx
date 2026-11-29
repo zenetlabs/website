@@ -29,15 +29,28 @@ type Fact = {
   id: string;
   label: string;
   value: string;
+  phone?: { short?: string; hidden?: boolean };
 };
 
 export function FactList({ facts }: { facts: readonly Fact[] }) {
   return (
     <dl className="facts">
       {facts.map((fact) => (
-        <div key={fact.id}>
+        <div
+          key={fact.id}
+          data-phone={fact.phone?.hidden ? 'hidden' : undefined}
+        >
           <dt className={EYEBROW}>{fact.label}</dt>
-          <dd className="fact-value">{fact.value}</dd>
+          <dd className="fact-value">
+            {fact.phone?.short ? (
+              <>
+                <span className="md:hidden">{fact.phone.short}</span>
+                <span className="max-md:hidden">{fact.value}</span>
+              </>
+            ) : (
+              fact.value
+            )}
+          </dd>
         </div>
       ))}
     </dl>

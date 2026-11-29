@@ -26,3 +26,11 @@ export const bookConfirmation = createIsomorphicFn()
       return fetchConfirmation(token, outcomeOf(outcome));
     },
   );
+
+// A client navigation to the booking door starts the tool's chunk with the
+// page's data.
+export const preloadBookingTool = createIsomorphicFn()
+  .server(() => {})
+  .client(() => {
+    void import('@/components/contact-booking');
+  });

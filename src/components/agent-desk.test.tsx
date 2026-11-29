@@ -4,7 +4,8 @@ import { AgentDesk } from '@/components/agent-desk';
 import { SlotRail } from '@/components/next-slots';
 import { home as enHome } from '@/content/en/home';
 import { home as esHome } from '@/content/es/home';
-import { isPublished, pagePath } from '@/lib/page-registry';
+import { bookingHref } from '@/lib/nav';
+import { pagePath } from '@/lib/page-registry';
 import { SITE } from '@/lib/site';
 
 function exactly(text: string): RegExp {
@@ -78,7 +79,7 @@ describe.each([
           <SlotRail
             copy={desk.slots}
             locale={locale}
-            booking={isPublished('book', SITE)}
+            booking={SITE.booking.published}
           />
         }
       />,
@@ -232,7 +233,7 @@ describe.each([
     expect(rail).toHaveAttribute('data-slot-rail', 'live');
     expect(
       within(rail).getByRole('link', { name: desk.slots.seeAvailable }),
-    ).toHaveAttribute('href', pagePath(locale, 'book'));
+    ).toHaveAttribute('href', bookingHref(locale));
     expect(
       screen.getByText(desk.intro.welcome + desk.intro.welcomeBooking),
     ).toBeInTheDocument();

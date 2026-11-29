@@ -1,13 +1,10 @@
 import type { Locale, messages } from '@/lib/i18n';
-import {
-  isPublished,
-  type PageId,
-  pagePath,
-  type SiteFlags,
-} from '@/lib/page-registry';
+import { type PageId, pagePath, type SiteFlags } from '@/lib/page-registry';
 import { SITE } from '@/lib/site';
 
-type NavTarget = { page: PageId };
+// `door` opens that door of the page (the booking tool is the contact page's
+// book door, `?door=book`).
+type NavTarget = { page: PageId; door?: 'book' };
 type NavLabel = keyof (typeof messages)['en']['nav'];
 
 export const NAV = [
@@ -17,21 +14,33 @@ export const NAV = [
   { id: 'about', target: { page: 'about' } },
 ] as const satisfies readonly { id: NavLabel; target: NavTarget }[];
 
+export const BOOK_DOOR = {
+  page: 'contact',
+  door: 'book',
+} as const satisfies NavTarget;
+
 export function ctaTarget(site: SiteFlags): NavTarget {
-  return isPublished('book', site) ? { page: 'book' } : { page: 'contact' };
+  return site.booking.published ? BOOK_DOOR : { page: 'contact' };
 }
 
 export const CTA_TARGET: NavTarget = ctaTarget(SITE);
 
 export function navHref(locale: Locale, target: NavTarget): string {
-  return pagePath(locale, target.page);
+  const path = pagePath(locale, target.page);
+  return target.door ? `${path}?door=${target.door}` : path;
+}
+
+// The booking door, with a time already picked when `slot` is given.
+export function bookingHref(locale: Locale, slot?: number): string {
+  const door = navHref(locale, BOOK_DOOR);
+  return slot === undefined ? door : `${door}&slot=${slot}`;
 }
 
 export function isCurrent(
   target: NavTarget,
   page: PageId | undefined,
 ): boolean {
-  return target.page === page;
+  return !target.door && target.page === page;
 }
 
 // The contact page with a question already in its message field: the home

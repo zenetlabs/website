@@ -72,8 +72,7 @@ export const getPage = defineTool({
       page,
       contact: contactFor(locale, deps.site),
     };
-    // `book` renders from the calendar: agents use check_availability instead.
-    if (page === 'book' || !pagesIn(locale, deps.site).includes(page)) {
+    if (!pagesIn(locale, deps.site).includes(page)) {
       return unavailable;
     }
     const parsed = await loadPage(locale, page);

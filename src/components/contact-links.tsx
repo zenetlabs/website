@@ -1,10 +1,10 @@
+import type { MouseEvent } from 'react';
 import { TEXT_LINK } from '@/components/ui';
 import type { Locale } from '@/lib/i18n';
-import { contactWithMessage, navHref } from '@/lib/nav';
-import { pagePath } from '@/lib/page-registry';
+import { bookingHref, contactWithMessage, navHref } from '@/lib/nav';
 import { PUBLIC_EMAIL } from '@/lib/site';
 
-// The ways to reach us that work when the assistant does not: the booking page
+// The ways to reach us that work when the assistant does not: the booking door
 // while it is live, the contact form (carrying what the visitor typed) and the
 // address.
 export function ContactLinks({
@@ -13,18 +13,21 @@ export function ContactLinks({
   labels,
   message = null,
   className = '',
+  onBook,
 }: {
   locale: Locale;
   booking: boolean;
   labels: { book: string; form: string };
   message?: string | null;
   className?: string;
+  // A plain click on the booking link, to open the door in place
+  onBook: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
     <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-sm ${className}`}>
       {booking ? (
         <li>
-          <a href={pagePath(locale, 'book')} className={TEXT_LINK}>
+          <a href={bookingHref(locale)} onClick={onBook} className={TEXT_LINK}>
             {labels.book}
           </a>
         </li>

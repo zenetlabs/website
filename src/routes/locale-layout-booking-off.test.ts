@@ -21,4 +21,20 @@ describe('{-$locale} layout with booking unpublished', () => {
     await router.load();
     expect(hasNotFound(router.state.matches)).toBe(true);
   });
+
+  it.each(['/contact?door=book', '/es/contacto?door=book'])(
+    'serves the contact page for %s, without the door',
+    async (path) => {
+      const router = getRouter();
+      router.update({
+        history: createMemoryHistory({ initialEntries: [path] }),
+      });
+      await router.load();
+      expect(hasNotFound(router.state.matches)).toBe(false);
+      const contact = router.state.matches.find((match) =>
+        match.routeId.endsWith('/contact'),
+      );
+      expect(contact?.loaderData).toMatchObject({ booking: null });
+    },
+  );
 });

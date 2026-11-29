@@ -19,7 +19,6 @@ import { Route as InternalLeadsRouteImport } from './routes/internal/leads'
 import { Route as InternalLeadsDotcsvRouteImport } from './routes/internal/leads[.]csv'
 import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
 import { Route as Char123LocaleChar125AboutRouteImport } from './routes/{-$locale}/about'
-import { Route as Char123LocaleChar125BookRouteImport } from './routes/{-$locale}/book'
 import { Route as Char123LocaleChar125ContactRouteImport } from './routes/{-$locale}/contact'
 import { Route as Char123LocaleChar125CookiesRouteImport } from './routes/{-$locale}/cookies'
 import { Route as Char123LocaleChar125LegalNoticeRouteImport } from './routes/{-$locale}/legal-notice'
@@ -101,12 +100,6 @@ const Char123LocaleChar125AboutRoute =
   Char123LocaleChar125AboutRouteImport.update({
     id: '/about',
     path: '/about',
-    getParentRoute: () => Char123LocaleChar125Route,
-  } as any)
-const Char123LocaleChar125BookRoute =
-  Char123LocaleChar125BookRouteImport.update({
-    id: '/book',
-    path: '/book',
     getParentRoute: () => Char123LocaleChar125Route,
   } as any)
 const Char123LocaleChar125ContactRoute =
@@ -293,7 +286,6 @@ export interface FileRoutesByFullPath {
   '/internal/leads': typeof InternalLeadsRouteWithChildren
   '/internal/leads.csv': typeof InternalLeadsDotcsvRoute
   '/{-$locale}/about': typeof Char123LocaleChar125AboutRoute
-  '/{-$locale}/book': typeof Char123LocaleChar125BookRoute
   '/{-$locale}/contact': typeof Char123LocaleChar125ContactRoute
   '/{-$locale}/cookies': typeof Char123LocaleChar125CookiesRoute
   '/{-$locale}/legal-notice': typeof Char123LocaleChar125LegalNoticeRoute
@@ -335,7 +327,6 @@ export interface FileRoutesByTo {
   '/internal/leads': typeof InternalLeadsRouteWithChildren
   '/internal/leads.csv': typeof InternalLeadsDotcsvRoute
   '/{-$locale}/about': typeof Char123LocaleChar125AboutRoute
-  '/{-$locale}/book': typeof Char123LocaleChar125BookRoute
   '/{-$locale}/contact': typeof Char123LocaleChar125ContactRoute
   '/{-$locale}/cookies': typeof Char123LocaleChar125CookiesRoute
   '/{-$locale}/legal-notice': typeof Char123LocaleChar125LegalNoticeRoute
@@ -379,7 +370,6 @@ export interface FileRoutesById {
   '/internal/leads': typeof InternalLeadsRouteWithChildren
   '/internal/leads.csv': typeof InternalLeadsDotcsvRoute
   '/{-$locale}/about': typeof Char123LocaleChar125AboutRoute
-  '/{-$locale}/book': typeof Char123LocaleChar125BookRoute
   '/{-$locale}/contact': typeof Char123LocaleChar125ContactRoute
   '/{-$locale}/cookies': typeof Char123LocaleChar125CookiesRoute
   '/{-$locale}/legal-notice': typeof Char123LocaleChar125LegalNoticeRoute
@@ -424,7 +414,6 @@ export interface FileRouteTypes {
     | '/internal/leads'
     | '/internal/leads.csv'
     | '/{-$locale}/about'
-    | '/{-$locale}/book'
     | '/{-$locale}/contact'
     | '/{-$locale}/cookies'
     | '/{-$locale}/legal-notice'
@@ -466,7 +455,6 @@ export interface FileRouteTypes {
     | '/internal/leads'
     | '/internal/leads.csv'
     | '/{-$locale}/about'
-    | '/{-$locale}/book'
     | '/{-$locale}/contact'
     | '/{-$locale}/cookies'
     | '/{-$locale}/legal-notice'
@@ -509,7 +497,6 @@ export interface FileRouteTypes {
     | '/internal/leads'
     | '/internal/leads.csv'
     | '/{-$locale}/about'
-    | '/{-$locale}/book'
     | '/{-$locale}/contact'
     | '/{-$locale}/cookies'
     | '/{-$locale}/legal-notice'
@@ -630,13 +617,6 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/{-$locale}/about'
       preLoaderRoute: typeof Char123LocaleChar125AboutRouteImport
-      parentRoute: typeof Char123LocaleChar125Route
-    }
-    '/{-$locale}/book': {
-      id: '/{-$locale}/book'
-      path: '/book'
-      fullPath: '/{-$locale}/book'
-      preLoaderRoute: typeof Char123LocaleChar125BookRouteImport
       parentRoute: typeof Char123LocaleChar125Route
     }
     '/{-$locale}/contact': {
@@ -854,7 +834,6 @@ declare module '@tanstack/react-router' {
 
 interface Char123LocaleChar125RouteChildren {
   Char123LocaleChar125AboutRoute: typeof Char123LocaleChar125AboutRoute
-  Char123LocaleChar125BookRoute: typeof Char123LocaleChar125BookRoute
   Char123LocaleChar125ContactRoute: typeof Char123LocaleChar125ContactRoute
   Char123LocaleChar125CookiesRoute: typeof Char123LocaleChar125CookiesRoute
   Char123LocaleChar125LegalNoticeRoute: typeof Char123LocaleChar125LegalNoticeRoute
@@ -883,7 +862,6 @@ interface Char123LocaleChar125RouteChildren {
 
 const Char123LocaleChar125RouteChildren: Char123LocaleChar125RouteChildren = {
   Char123LocaleChar125AboutRoute: Char123LocaleChar125AboutRoute,
-  Char123LocaleChar125BookRoute: Char123LocaleChar125BookRoute,
   Char123LocaleChar125ContactRoute: Char123LocaleChar125ContactRoute,
   Char123LocaleChar125CookiesRoute: Char123LocaleChar125CookiesRoute,
   Char123LocaleChar125LegalNoticeRoute: Char123LocaleChar125LegalNoticeRoute,

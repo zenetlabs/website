@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ContactDoorItem, ContactDoors } from '@/components/contact-doors';
-import { showContactForm } from '@/lib/contact-door';
+import type { ContactDoorId } from '@/content/types';
+import { showContactDoor, showContactForm } from '@/lib/contact-door';
 
 const state = vi.hoisted(() => ({ hydrated: true }));
 const track = vi.hoisted(() => vi.fn());
@@ -15,7 +16,7 @@ vi.mock('@/lib/track', () => ({ track }));
 function item(id: ContactDoorItem['id']): ContactDoorItem {
   return {
     id,
-    copy: { title: `Door ${id}`, text: `Hint ${id}` },
+    copy: { title: `Door ${id}`, short: `Short ${id}`, text: `Hint ${id}` },
     icon: null,
     panel: <p>Panel {id}</p>,
   };
@@ -23,11 +24,14 @@ function item(id: ContactDoorItem['id']): ContactDoorItem {
 
 const ALL = [item('book'), item('message'), item('ai')];
 
-function view(items: readonly ContactDoorItem[] = ALL) {
+function view(
+  items: readonly ContactDoorItem[] = ALL,
+  initial: ContactDoorId = 'message',
+) {
   return render(
     <>
       <h1 id="title">Talk to us</h1>
-      <ContactDoors items={items} labelledBy="title" />
+      <ContactDoors items={items} initial={initial} labelledBy="title" />
     </>,
   );
 }
@@ -58,6 +62,27 @@ describe('ContactDoors before hydration', () => {
       true,
       false,
     ]);
+  });
+
+  it('opens the door the URL asks for', () => {
+    state.hydrated = false;
+    const { container } = view(ALL, 'book');
+    const panels = [...container.querySelectorAll('[data-door-panel]')];
+    expect(panels.map((panel) => panel.hasAttribute('data-open'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('carries a short label for the phone row and the title with its hint', () => {
+    state.hydrated = false;
+    const { container } = view();
+    const link = container.querySelector('#door-book-tab');
+    expect(link?.querySelector('.door-short')?.textContent).toBe('Short book');
+    expect(link?.querySelector('.door-full')?.textContent).toBe(
+      'Door bookHint book',
+    );
   });
 });
 
@@ -160,6 +185,33 @@ describe('ContactDoors once hydrated', () => {
     expect(screen.getByText('Panel book')).toBeInTheDocument();
   });
 
+  it('keeps the panel of the door the URL opened after a switch', () => {
+    view(
+      [
+        { ...item('book'), before: <p>Waiting</p> },
+        item('message'),
+        item('ai'),
+      ],
+      'book',
+    );
+    expect(screen.getByText('Panel book')).toBeInTheDocument();
+    fireEvent.click(tab(/Door message/));
+    expect(screen.getByText('Panel book')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting')).toBeNull();
+  });
+
+  it('keeps the panel of a door an agent opened after a switch', () => {
+    view([
+      { ...item('book'), before: <p>Waiting</p> },
+      item('message'),
+      item('ai'),
+    ]);
+    act(() => showContactDoor('book'));
+    fireEvent.click(tab(/Door message/));
+    expect(screen.getByText('Panel book')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting')).toBeNull();
+  });
+
   it('selects with Space without scrolling', () => {
     view();
     const book = tab(/Door book/);
@@ -167,6 +219,34 @@ describe('ContactDoors once hydrated', () => {
     const notPrevented = fireEvent.keyDown(book, { key: ' ' });
     expect(notPrevented).toBe(false);
     expect(book.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('selects the door the URL asks for once hydrated', () => {
+    view(ALL, 'book');
+    expect(tab(/Door book/).getAttribute('aria-selected')).toBe('true');
+    expect(tab(/Door message/).getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('opens the book door for an agent without tracking', () => {
+    view();
+    act(() => showContactDoor('book'));
+    expect(tab(/Door book/).getAttribute('aria-selected')).toBe('true');
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('lets a later choice win over an ask, and a later ask over a choice', () => {
+    view();
+    act(() => showContactDoor('book'));
+    fireEvent.click(tab(/Door ai/));
+    expect(tab(/Door ai/).getAttribute('aria-selected')).toBe('true');
+    act(() => showContactForm());
+    expect(tab(/Door message/).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('is not moved by asks made before it mounted', () => {
+    act(() => showContactForm());
+    view(ALL, 'book');
+    expect(tab(/Door book/).getAttribute('aria-selected')).toBe('true');
   });
 
   it('reopens the message door for an agent without tracking', () => {
@@ -190,5 +270,22 @@ describe('ContactDoors with fewer doors', () => {
     expect(container.querySelector('nav')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getByText('Panel message')).toBeVisible();
+  });
+
+  it('keeps the only door open when an agent asks for one it does not show', () => {
+    const { container } = view([item('book')], 'book');
+    act(() => showContactForm());
+    const panels = [...container.querySelectorAll('[data-door-panel]')];
+    expect(panels).toHaveLength(1);
+    expect(panels[0]?.hasAttribute('data-open')).toBe(true);
+    expect(screen.getByText('Panel book')).toBeVisible();
+  });
+
+  it('ignores an ask for a missing door, then honours the next one it shows', () => {
+    view([item('message'), item('ai')], 'ai');
+    act(() => showContactDoor('book'));
+    expect(tab(/Door ai/).getAttribute('aria-selected')).toBe('true');
+    act(() => showContactForm());
+    expect(tab(/Door message/).getAttribute('aria-selected')).toBe('true');
   });
 });

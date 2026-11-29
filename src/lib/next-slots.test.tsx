@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bookingHref } from '@/lib/nav';
 import { useNextSlots } from '@/lib/next-slots';
-import { slotHref } from '@/lib/slot-chip';
 
 const loadAvailability = vi.hoisted(() => vi.fn());
 
@@ -52,9 +52,9 @@ describe('the desk slot store', () => {
     expect(loadAvailability).toHaveBeenCalledTimes(2);
   });
 
-  it('links a chip to the booking page with the slot preselected', () => {
-    expect(slotHref('es', 1794211200000)).toBe(
-      '/es/reservar?slot=1794211200000',
+  it('links a chip to the booking door with the slot preselected', () => {
+    expect(bookingHref('es', 1794211200000)).toBe(
+      '/es/contacto?door=book&slot=1794211200000',
     );
   });
 });

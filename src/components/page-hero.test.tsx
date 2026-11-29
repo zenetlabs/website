@@ -29,6 +29,12 @@ function view({ stage = true, aside = true } = {}) {
 }
 
 describe('PageHero', () => {
+  it('renders no sentence when none is given', () => {
+    const { container } = render(<PageHero compact title={TITLE} />);
+    expect(container.querySelector('h1')?.textContent).toBe(titleText(TITLE));
+    expect(container.querySelector('.inner-hero-copy p')).toBeNull();
+  });
+
   it('renders one h1 with the title', () => {
     view();
     const headings = screen.getAllByRole('heading', { level: 1 });

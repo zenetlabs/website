@@ -17,7 +17,7 @@ import { deskWords } from '@/lib/desk-words';
 import { faqChips } from '@/lib/faq-chips';
 import type { Locale } from '@/lib/i18n';
 import { navHref } from '@/lib/nav';
-import { isPublished, type SiteFlags } from '@/lib/page-registry';
+import type { SiteFlags } from '@/lib/page-registry';
 import { PUBLIC_EMAIL, SITE } from '@/lib/site';
 import { voiceAvailable } from '@/lib/voice-entry';
 
@@ -63,7 +63,7 @@ export function DeskClose({
   locale: Locale;
   site?: SiteFlags;
 }) {
-  const booking = isPublished('book', site);
+  const booking = site.booking.published;
   const card = useRef<HTMLDivElement>(null);
   const words = deskWords(desk, booking);
   const asked = chips

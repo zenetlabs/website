@@ -146,7 +146,7 @@ export function availabilityOutcome(body: unknown): PageAvailability {
 
 // One request for the whole horizon (the endpoint is the page's own data),
 // read by the caller's parser: the slots for the chips, slots and calendar
-// for /book.
+// for the booking door.
 export async function fetchAvailability<T>(
   parse: (body: unknown) => T,
 ): Promise<T | { status: 'unavailable' }> {

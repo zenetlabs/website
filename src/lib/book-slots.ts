@@ -69,7 +69,7 @@ export function bookAvailabilityOf(body: unknown): BookAvailability {
   return { status: 'ok', slots: slots.slots, calendar };
 }
 
-// The /book list with the reasons behind its closed days, for a client
+// The booking door list with the reasons behind its closed days, for a client
 // navigation and the refresh after a slot was taken.
 export function fetchBookAvailability(): Promise<BookAvailability> {
   return fetchAvailability(bookAvailabilityOf);
