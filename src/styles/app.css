@@ -321,11 +321,11 @@
   }
 
   .tier-summary {
-    @apply mt-2 max-w-[34em] text-ui-m text-fg-soft max-sm:hidden;
+    @apply max-w-[34em] text-ui-m text-fg-soft max-sm:hidden;
   }
 
   .tier-note {
-    @apply mt-1 block text-ui-s text-fg-soft max-sm:hidden;
+    @apply mt-0.5 basis-full text-ui-s text-fg-soft max-sm:hidden;
   }
 
   .plan-list {
@@ -383,12 +383,45 @@
     @apply font-semibold text-fg lg:sr-only;
   }
 
-  .offer-alongside {
-    @apply mt-4 grid gap-10 border-t border-hairline pt-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-14;
+  .tier-list {
+    @apply grid border-t border-line-strong;
   }
 
-  .tier-list {
-    @apply mt-4 grid auto-cols-fr grid-flow-col gap-x-4 md:mt-5 md:gap-x-6;
+  .tier-list > div {
+    @apply flex flex-wrap items-baseline justify-between gap-x-4 border-b border-hairline py-2 md:py-3.5;
+  }
+
+  .tier-list > div > dt {
+    @apply min-w-[min(100%,8em)] flex-1;
+  }
+
+  .tier-list > div:last-child {
+    @apply border-b-0 pb-0;
+  }
+
+  .offer-alongside {
+    @apply grid grid-cols-[minmax(0,1fr)] rounded-card border border-hairline bg-surface md:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)];
+  }
+
+  .offer-alongside > div {
+    @apply flex flex-col gap-2.5 p-4 md:gap-4 md:p-8;
+  }
+
+  .offer-alongside > div + div {
+    @apply border-t border-hairline md:border-t-0 md:border-l;
+  }
+
+  .tier-price {
+    @apply ml-auto shrink-0 leading-[1.2];
+  }
+
+  .tier-price .price-amount {
+    @apply text-lg/[1.2] md:text-xl/[1.2] lg:text-2xl/[1.2];
+  }
+
+  .tier-price .price-from,
+  .tier-price .price-unit {
+    letter-spacing: normal;
   }
 
   [data-ground="paper"] + [data-ground="paper"] {
@@ -1589,12 +1622,6 @@
     white-space: nowrap;
   }
 
-  .tier-list .price-amount {
-    @apply text-2xl md:text-[1.75rem];
-    font-weight: 650;
-    letter-spacing: -0.025em;
-  }
-
   .hover-line {
     @apply underline decoration-transparent underline-offset-4;
     transition: text-decoration-color var(--duration-hover) ease;
@@ -1627,6 +1654,7 @@
   /* Inner pages (relaunch PR9) */
   /* A long Spanish word breaks inside its box rather than widening the page */
   .offer-card,
+  .offer-alongside,
   .ticket,
   .ladder,
   .case-callout,
@@ -2687,7 +2715,8 @@
     @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
   }
 
-  .ladder-amount {
+  .ladder-amount,
+  .tier-price {
     @apply text-fg;
     font-weight: 650;
     letter-spacing: -0.02em;

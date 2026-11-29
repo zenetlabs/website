@@ -102,7 +102,7 @@ export function OfferCard({
   );
 }
 
-// A monthly or per-format line (training, care) as ruled tiers.
+// A monthly or per-format line (training, care): the label, the price on one line, the note under it.
 export function Tiers({
   service,
   locale,
@@ -118,12 +118,10 @@ export function Tiers({
         {service.prices.map((price) => (
           <div key={price.id}>
             <dt className="text-ui-s font-semibold">{price.label}</dt>
-            <dd className="mt-1">
+            <dd className="tier-price">
               <Amount locale={locale} price={price} />
-              {price.note ? (
-                <span className="tier-note">{price.note}</span>
-              ) : null}
             </dd>
+            {price.note ? <dd className="tier-note">{price.note}</dd> : null}
           </div>
         ))}
       </dl>
