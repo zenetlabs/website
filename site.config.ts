@@ -94,6 +94,8 @@ export const CHAT_MODELS = [
   '@cf/zai-org/glm-4.7-flash',
   '@cf/google/gemma-4-26b-a4b-it',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+  '@cf/thinkingmachines/inkling-2-small',
 ] as const;
 
 export type ChatModelId = (typeof CHAT_MODELS)[number];
@@ -175,7 +177,9 @@ const productionServer: ServerConfig = {
   },
   turnstile: { testingKeys: false },
   assistant: {
-    model: '@cf/zai-org/glm-4.7-flash',
+    // Chosen in the 2026-11-29 bake-off; glm-4.7-flash answers a request it
+    // cannot (rate limit, provider error before the first token).
+    model: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
     // TODO(albert): AI Gateway name (docs/ai-assistant.md "AI Gateway"); null calls Workers AI directly
     aiGatewayName: null,
     dailyNeuronBudget: 100_000,

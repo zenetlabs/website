@@ -8,6 +8,7 @@ import { DEFAULT_ZONE } from '@/content/booking-rules';
 import { loadHomeContent, loadPricingContent } from '@/content/load';
 import { CHAT_LIMITS } from '@/lib/assistant-limits';
 import type { ChatError, ChatEvent, Proposal } from '@/lib/chat-events';
+import { GUARD_STATUS } from '@/lib/guard-error';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
 import { type NavigateTarget, navigateHref } from '@/lib/navigate';
@@ -16,6 +17,8 @@ import { canonicalZone } from '@/lib/slots';
 import { noop, utcDay } from '@/lib/time';
 import type { BookingDeps } from '@/server/booking';
 import {
+  domainsIn,
+  emailsIn,
   guardSentence,
   numbersIn,
   officialAmounts,
@@ -29,6 +32,7 @@ import {
 } from '@/server/chat/guard';
 import {
   asksAvailability,
+  asksForForm,
   asksOnlyToOpen,
   asksOversight,
   bookingIntent,
@@ -40,6 +44,7 @@ import {
   unlistedTool,
 } from '@/server/chat/intent';
 import { replyLanguage } from '@/server/chat/language';
+import { chatCallOptions } from '@/server/chat/model';
 import {
   systemPrompt,
   turnContext,
@@ -61,10 +66,12 @@ import {
   persistTurn,
   refuse,
   reserveNeurons,
+  saveReadBack,
   todayNeurons,
 } from '@/server/chat/store';
 import {
   aiTools,
+  type BookingDetails,
   chatToolNames,
   chatTools,
   openingTools,
@@ -77,10 +84,12 @@ import {
   reservationFor,
   type TurnUsage,
 } from '@/server/chat/usage';
+import { CONSENT_VERSION } from '@/server/lead-fields';
 import { ipBucket, type Limiter } from '@/server/rate-limit';
 import { gate, verifyHuman } from '@/server/request';
 import { errorName, jsonError } from '@/server/responses';
 import type { ClientTool } from '@/server/tools/types';
+import type { ChatModelId } from '../../../site.config';
 
 const MAX_BODY_BYTES = 8192;
 const MAX_STEPS = 4;
@@ -91,20 +100,18 @@ export type ChatDeps = BookingDeps & {
   limiter: Limiter;
   turnstileSecret: () => Promise<string>;
   now: () => number;
-  model: (sessionId: string) => Promise<LanguageModel | null>;
+  // `served` hears which model answered each request of the turn.
+  model: (
+    sessionId: string,
+    served: (model: ChatModelId) => void,
+  ) => Promise<LanguageModel | null>;
 };
 
 const STATUS = {
-  origin: 403,
-  unsupported: 415,
-  rate: 429,
-  'too-large': 413,
-  invalid: 400,
-  captcha: 403,
+  ...GUARD_STATUS,
   session: 404,
   'session-full': 409,
   budget: 503,
-  unavailable: 503,
 } as const satisfies Record<ChatError, number>;
 
 function reject(error: ChatError): Response {
@@ -137,6 +144,12 @@ type Turn = {
   remaining: number;
   reserved: number;
   hostname: string;
+  // A time was held from this conversation: no second hold, and a reply may say so.
+  held: boolean;
+  // The address in the session's live read-back, the visitor's own.
+  readBackEmail: string | null;
+  // Which model answered each request, in order (the fallback's included).
+  servedBy: readonly ChatModelId[];
   emit: (event: ChatEvent) => void;
 };
 
@@ -149,6 +162,9 @@ type Outcome = {
   usage: TurnUsage | null;
   // What the steps that finished reported, for a turn that failed half-way.
   completed: TurnUsage;
+  // Those steps priced at the rates of the model that answered each one.
+  stepNeurons: number;
+  fallbacks: number;
   tools: string[];
   steps: number;
   firstTextMs: number | null;
@@ -164,6 +180,8 @@ function newOutcome(): Outcome {
     responseMessages: [],
     usage: null,
     completed: { ...NO_USAGE },
+    stepNeurons: 0,
+    fallbacks: 0,
     tools: [],
     steps: 0,
     firstTextMs: null,
@@ -236,6 +254,46 @@ function answeredAndOpened(opening: ReadonlyMap<string, ClientTool['opens']>) {
   };
 }
 
+// The text of a stored visitor message (a string, or text parts).
+function userText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((part: unknown) =>
+      isRecord(part) && typeof part.text === 'string' ? part.text : '',
+    )
+    .join(' ');
+}
+
+// The details shown back become the session's live read-back (a new id, so an
+// older button stops working). Null when they could not be stored.
+async function showReadBack(
+  turn: Turn,
+  readBack: { details: BookingDetails; topic: string },
+): Promise<string | null> {
+  const id = crypto.randomUUID();
+  try {
+    await saveReadBack(turn.deps.db, turn.sessionId, {
+      id,
+      ...readBack.details,
+      topic: readBack.topic,
+      locale: turn.locale,
+      timeZone: turn.timeZone,
+      consentVersion: CONSENT_VERSION,
+      state: 'shown',
+      claimedAt: null,
+      result: null,
+    });
+    return id;
+  } catch (error) {
+    console.error('chat: read-back failed', {
+      session: turn.sessionId,
+      code: errorName(error),
+    });
+    return null;
+  }
+}
+
 async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   const { deps, locale } = turn;
   const started = Date.now();
@@ -252,6 +310,23 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   const allowed = new Set([
     ...officialAmounts(services),
     ...toolNumbers(past.messages),
+  ]);
+  // The visitor's own addresses (the live read-back's, and those typed in the
+  // loaded history or this message), built once for the turn: a reply may
+  // read them back, and book_meeting takes no other. Never in a draft.
+  const typed = [
+    ...past.messages.flatMap((message) =>
+      message.role === 'user' ? [userText(message.content)] : [],
+    ),
+    turn.message,
+  ];
+  const allowedEmails = new Set([
+    ...(turn.readBackEmail === null ? [] : [turn.readBackEmail]),
+    ...typed.flatMap(emailsIn),
+  ]);
+  const allowedDomains = new Set([
+    ...typed.flatMap(domainsIn),
+    ...[...allowedEmails].map((address) => address.split('@')[1] ?? ''),
   ]);
   const now = deps.now();
   const booking = deps.site.booking.published;
@@ -382,7 +457,10 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   const chipSlots = () => recovered ?? slots.slice(pastSlots);
   const speak = (sentence: string) => {
     if (stopped || muted) return;
-    const chips = slots.length > pastSlots && pending.proposal === null;
+    const chips =
+      slots.length > pastSlots &&
+      pending.proposal === null &&
+      pending.readBack === null;
     const guarded = guardSentence(sentence, {
       locale,
       allowed,
@@ -396,6 +474,10 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       facts,
       refusal,
       oversight: topic === 'mistakes' && asksOversight(turn.message),
+      allowedEmails,
+      allowedDomains,
+      // Only the hold button holds a time; until it has, no reply says so.
+      ...(booking ? { held: turn.held } : {}),
     });
     if (guarded.guard === 'refusal') refusalDropped = true;
     if (guarded.guard !== null) {
@@ -420,7 +502,10 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   };
 
   let drafted = false;
-  const pending: { proposal: Proposal | null } = { proposal: null };
+  const pending: {
+    proposal: Proposal | null;
+    readBack: { details: BookingDetails; topic: string } | null;
+  } = { proposal: null, readBack: null };
   const tools = chatTools({
     locale,
     timeZone: turn.timeZone,
@@ -443,6 +528,12 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     },
     onProposal: (next) => {
       pending.proposal = next;
+    },
+    formAsked: asksForForm(turn.message),
+    visitorEmails: allowedEmails,
+    held: turn.held,
+    onReadBack: (readBack) => {
+      pending.readBack = readBack;
     },
     onContactDraft: (message) => {
       if (drafted) return 'already_shown';
@@ -503,7 +594,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       return {};
     },
     maxOutputTokens: MAX_OUTPUT_TOKENS,
-    temperature: 0.2,
+    ...chatCallOptions(deps.server.assistant.model),
     onError: noop,
   });
 
@@ -511,6 +602,11 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     if (part.type === 'finish-step') {
       outcome.steps += 1;
       const step = usageOf(part.usage);
+      // The fallback answered this request: priced at its own rates.
+      const servedBy =
+        turn.servedBy[outcome.steps - 1] ?? deps.server.assistant.model;
+      if (servedBy !== deps.server.assistant.model) outcome.fallbacks += 1;
+      outcome.stepNeurons += neuronsFor(servedBy, step);
       outcome.completed = {
         inputTokens: outcome.completed.inputTokens + step.inputTokens,
         cachedInputTokens:
@@ -575,6 +671,16 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     turn.emit({ t: 'confirm_booking', proposal: pending.proposal });
     const chips = pointedAtChips ? turnSlots(chipSlots()) : null;
     if (chips !== null) turn.emit(chips);
+  }
+  // The details shown back with the consent line and the hold button: after
+  // the text, so the block sits under the reply.
+  // Stored as the session's live read-back only once the turn shows it, so a
+  // stopped or failed turn keeps the previous button working.
+  if (pending.readBack !== null && !stopped && !outcome.failed) {
+    const id = await showReadBack(turn, pending.readBack);
+    if (id !== null) {
+      turn.emit({ t: 'read_back', id, ...pending.readBack.details });
+    }
   }
   const related = stopped ? null : relatedPage(turn.message, locale, deps.site);
   if (related !== null && offered.size === 0) offer(related.page, related.href);
@@ -648,7 +754,12 @@ async function runTurn(turn: Turn): Promise<void> {
         }
       : counted;
   const model = deps.server.assistant.model;
-  const neurons = neuronsFor(model, usage);
+  // Each finished step at the rates of the model that answered it; a provider
+  // that reported nothing, at the chosen model's.
+  const neurons =
+    usage === counted && outcome.steps > 0
+      ? Math.max(outcome.stepNeurons, 0)
+      : neuronsFor(model, usage);
   const stored = persistTurn(deps.db, {
     sessionId: turn.sessionId,
     now: deps.now(),
@@ -677,8 +788,10 @@ async function runTurn(turn: Turn): Promise<void> {
     steps: outcome.steps,
     tools: outcome.tools,
     inputTokens: usage.inputTokens,
+    cachedInputTokens: usage.cachedInputTokens,
     outputTokens: usage.outputTokens,
     neurons,
+    fallbacks: outcome.fallbacks,
     guards: outcome.guards,
   });
 }
@@ -763,11 +876,14 @@ export async function handleChatPost(
   const day = utcDay(now);
   const { dailyNeuronBudget, model: modelId } = deps.server.assistant;
 
+  const servedBy: ChatModelId[] = [];
   const [model, spent] = await Promise.all([
-    deps.model(sessionId).catch((error: unknown) => {
-      console.error('chat: model failed', { code: errorName(error) });
-      return undefined;
-    }),
+    deps
+      .model(sessionId, (served) => servedBy.push(served))
+      .catch((error: unknown) => {
+        console.error('chat: model failed', { code: errorName(error) });
+        return undefined;
+      }),
     todayNeurons(deps.db, day).catch((error: unknown) => {
       console.error('chat: budget check failed', { code: errorName(error) });
       return undefined;
@@ -786,6 +902,7 @@ export async function handleChatPost(
   }
 
   let used: number;
+  let session: { held: boolean; readBackEmail: string | null };
   if (input.turnstileToken !== undefined) {
     const failure = await verifyHuman({
       token: input.turnstileToken,
@@ -818,6 +935,7 @@ export async function handleChatPost(
       return reject('unavailable');
     }
     used = 1;
+    session = { held: false, readBackEmail: null };
   } else {
     try {
       const claim = await claimTurn(deps.db, sessionId, now);
@@ -826,6 +944,7 @@ export async function handleChatPost(
         return refused('invalid', 'claim');
       }
       used = claim.session.userMessages;
+      session = claim.session;
     } catch (error) {
       console.error('chat: session failed', { code: errorName(error) });
       return reject('unavailable');
@@ -859,5 +978,8 @@ export async function handleChatPost(
     remaining: CHAT_LIMITS.messages - used,
     reserved,
     hostname,
+    held: session.held,
+    readBackEmail: session.readBackEmail,
+    servedBy,
   });
 }

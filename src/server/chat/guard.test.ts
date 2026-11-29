@@ -185,6 +185,98 @@ describe('guardSentence', () => {
     });
   });
 
+  it("lets the visitor's own address through, in any case, and masks the rest", () => {
+    const allowedEmails = new Set(['ada@example.com']);
+    expect(
+      guardSentence('I have Ada@Example.com for you. ', {
+        ...EN,
+        allowedEmails,
+      }),
+    ).toEqual({ text: 'I have Ada@Example.com for you. ', guard: null });
+    expect(
+      guardSentence('Is it ada@example.com or bob@evil.example? ', {
+        ...EN,
+        allowedEmails,
+      }),
+    ).toEqual({
+      text: 'Is it ada@example.com or your email? ',
+      guard: 'email',
+    });
+    expect(guardSentence('I have ada@example.com for you. ', EN)).toEqual({
+      text: 'I have your email for you. ',
+      guard: 'email',
+    });
+  });
+
+  it('replaces a claim that a time is held until the server held one', () => {
+    for (const claim of [
+      "Great news: I've held Tuesday at 10:00 for you. ",
+      'Your call is booked for Tuesday. ',
+      'The time is held and the link is in your inbox. ',
+      'Monday 30 November at 5:00 pm is held for you. ',
+    ]) {
+      expect(guardSentence(claim, { ...EN, held: false }), claim).toEqual({
+        text: 'Nothing is held yet: if the details are right, press "Yes, hold this time" under them. ',
+        guard: 'held',
+      });
+    }
+    for (const claim of [
+      'Te he reservado el martes a las 10:00. ',
+      'La llamada ya está reservada. ',
+    ]) {
+      expect(guardSentence(claim, { ...ES, held: false }).guard, claim).toBe(
+        'held',
+      );
+    }
+    expect(
+      guardSentence(
+        'Nothing is held yet, and your call is booked for Tuesday. ',
+        {
+          ...EN,
+          held: false,
+        },
+      ).guard,
+    ).toBe('held');
+    for (const fine of [
+      'The call is booked once you press Confirm in that email. ',
+      'Nothing is held yet. ',
+      "It isn't held until you press the button. ",
+      'La llamada queda reservada cuando pulses Confirmar. ',
+    ]) {
+      expect(guardSentence(fine, { ...EN, held: false }).guard, fine).toBe(
+        null,
+      );
+    }
+    expect(
+      guardSentence('The time is held and the link is in your inbox. ', {
+        ...EN,
+        held: true,
+      }).guard,
+    ).toBeNull();
+    expect(
+      guardSentence('The time is held and the link is in your inbox. ', EN)
+        .guard,
+    ).toBeNull();
+  });
+
+  it("keeps the visitor's own domains and webmail ones only when told, and strips the rest", () => {
+    const allowedDomains = new Set(['gmial.com']);
+    expect(
+      guardSentence('You wrote gmial.com: did you mean gmail.com? ', {
+        ...EN,
+        allowedDomains,
+      }),
+    ).toEqual({
+      text: 'You wrote gmial.com: did you mean gmail.com? ',
+      guard: null,
+    });
+    expect(
+      guardSentence('See evil.example for more. ', { ...EN, allowedDomains })
+        .guard,
+    ).toBe('link');
+    expect(guardSentence('Did you mean gmail.com? ', EN).guard).toBe('link');
+  });
+
   it('strips Markdown without counting it', () => {
     expect(guardSentence('**Bold** and `code`\n', EN)).toEqual({
       text: 'Bold and code\n',

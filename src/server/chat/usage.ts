@@ -15,11 +15,21 @@ export const NO_USAGE: TurnUsage = {
 type Rate = { input: number; cachedInput?: number; output: number };
 
 // Neurons per million tokens (US$0.011 per 1,000 neurons). Cloudflare pricing
-// page, checked 2026-11-06.
+// page, checked 2026-11-29.
 const NEURONS_PER_M: Record<ChatModelId, Rate> = {
   '@cf/zai-org/glm-4.7-flash': { input: 5_500, output: 36_400 },
   '@cf/google/gemma-4-26b-a4b-it': { input: 9_091, output: 27_273 },
   '@cf/meta/llama-4-scout-17b-16e-instruct': { input: 24_545, output: 77_273 },
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017': {
+    input: 27_273,
+    cachedInput: 545,
+    output: 109_091,
+  },
+  '@cf/thinkingmachines/inkling-2-small': {
+    input: 27_273,
+    cachedInput: 9_091,
+    output: 90_909,
+  },
 };
 
 function isRealModel(model: string): model is ChatModelId {

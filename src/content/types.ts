@@ -883,6 +883,26 @@ export type ChatCopy = {
   sections: Record<NavigateSection, string>;
   // The desk's booking copy and zone names, for the times drawn as chips.
   slots: DeskCopy['slots'];
+  // What a chip's plain click sends as the visitor's message ({when}).
+  slotPick: string;
+  // The details shown back before a hold; {privacyLink} sits in `consent`.
+  readBack: {
+    title: string;
+    when: string;
+    name: string;
+    email: string;
+    company: string;
+    consent: string;
+    privacyLink: string;
+    // The hold button, while it holds, and what a press can come to.
+    confirm: string;
+    holding: string;
+    stale: string;
+    retry: string;
+    alreadyHeld: string;
+    expired: string;
+    bookingPage: string;
+  };
   zones: Record<BookingZone, string>;
   // The hand-off to the person.
   person: { text: string; book: string; write: string };

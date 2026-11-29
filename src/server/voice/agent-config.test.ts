@@ -52,7 +52,7 @@ describe('voiceAgentsFile', () => {
       expect(text).not.toContain('overrides');
       expect(config.conversation_config).toMatchObject({
         agent: {
-          prompt: { temperature: 0, enable_parallel_tool_calls: false },
+          prompt: { temperature: 0.4, enable_parallel_tool_calls: false },
         },
         turn: { silence_end_call_timeout: 20 },
         conversation: { max_duration_seconds: 300 },
@@ -61,6 +61,19 @@ describe('voiceAgentsFile', () => {
     const [en, es] = agents;
     expect(en?.config.conversation_config.agent.first_message).toContain('AI');
     expect(es?.config.conversation_config.agent.first_message).toContain('IA');
+  });
+
+  it('falls back only to models hosted by ElevenLabs', async () => {
+    const { agents } = await voiceAgentsFile();
+    for (const { config } of agents) {
+      expect(config.conversation_config.agent.prompt).toMatchObject({
+        llm: 'glm-52',
+        backup_llm_config: {
+          preference: 'override',
+          order: ['deepseek-v41-flash', 'qwen35-397b-a17b'],
+        },
+      });
+    }
   });
 
   it('asks for the agent tool results in full', async () => {

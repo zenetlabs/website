@@ -506,3 +506,12 @@ export function unlistedTool(message: string, list: string): string | null {
   }
   return null;
 }
+
+// The visitor asks to type their details in a form rather than in the chat:
+// the only case where a booking without details opens the card.
+const FORM_REQUEST =
+  /\b(?:forms?|card|fill (?:it |them |my details |in)|type (?:my|the) details|formulario|tarjeta|rellenar)\b/;
+
+export function asksForForm(message: string): boolean {
+  return FORM_REQUEST.test(fold(message));
+}

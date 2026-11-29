@@ -94,6 +94,27 @@ export const chatCopy = {
     faq: 'Preguntas frecuentes',
   },
   slots: slotsCopy,
+  slotPick: 'Me va bien el {when}.',
+  readBack: {
+    title: 'Revisa tus datos',
+    when: 'Cuándo',
+    name: 'Nombre',
+    email: 'Email',
+    company: 'Empresa',
+    consent:
+      'Si está bien, pulsa el botón. Usaremos estos datos para guardar la llamada y enviarte el enlace, como explica nuestra {privacyLink}.',
+    privacyLink: 'política de privacidad',
+    confirm: 'Sí, reserva esta hora',
+    holding: 'Guardando…',
+    stale:
+      'Esos datos han cambiado y ese botón ya no sirve. Usa los datos más recientes de arriba.',
+    retry:
+      'Ahora mismo no hemos podido guardarla. Vuelve a pulsar el botón en un momento.',
+    alreadyHeld:
+      'Ya hay una hora guardada desde esta conversación. Confírmala desde el correo o cámbiala en la página de reservas.',
+    expired: 'Esta conversación ha caducado y el botón ya no funciona.',
+    bookingPage: 'Reserva desde la página de reservas',
+  },
   zones: zoneNames,
   person: {
     text: '¿Prefieres una persona? Habla con nuestro equipo.',

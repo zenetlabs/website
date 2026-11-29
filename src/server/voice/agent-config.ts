@@ -151,7 +151,11 @@ async function agent(
         prompt: {
           prompt: await voicePrompt(locale, site, names),
           llm: VOICE_SETTINGS.llm,
-          temperature: 0,
+          backup_llm_config: {
+            preference: 'override',
+            order: [...VOICE_SETTINGS.backupLlms],
+          },
+          temperature: VOICE_SETTINGS.temperature,
           enable_parallel_tool_calls: false,
           tool_ids: tools.map((tool) => `$tool:${tool.name}`),
           built_in_tools: {

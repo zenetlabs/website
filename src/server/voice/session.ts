@@ -1,3 +1,4 @@
+import { GUARD_STATUS } from '@/lib/guard-error';
 import type { Locale } from '@/lib/i18n';
 import { isLiveHost } from '@/lib/redirects';
 import { utcDay } from '@/lib/time';
@@ -33,14 +34,8 @@ export type VoiceDeps = {
 };
 
 const STATUS = {
-  origin: 403,
-  unsupported: 415,
-  rate: 429,
-  'too-large': 413,
-  invalid: 400,
-  captcha: 403,
+  ...GUARD_STATUS,
   budget: 503,
-  unavailable: 503,
 } as const satisfies Record<VoiceError, number>;
 
 function reject(error: VoiceError, issues?: Issue[]): Response {

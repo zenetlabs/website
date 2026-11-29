@@ -41,15 +41,18 @@ export function pendingResult({
 
 export const CONFIRM_WINDOW_MS = BOOKING_RULES.confirmMinutes * 60_000;
 
+// A held request: what the visitor is told, never their email.
+export const pendingOutput = z.object({
+  status: z.literal('pending'),
+  start: z.string(),
+  end: z.string(),
+  label: z.string(),
+  expiresAt: z.string(),
+  resent: z.boolean(),
+});
+
 const output = z.discriminatedUnion('status', [
-  z.object({
-    status: z.literal('pending'),
-    start: z.string(),
-    end: z.string(),
-    label: z.string(),
-    expiresAt: z.string(),
-    resent: z.boolean(),
-  }),
+  pendingOutput,
   z.object({
     status: z.literal('rejected'),
     reason: z.enum([

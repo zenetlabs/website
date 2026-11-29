@@ -10,9 +10,9 @@ import { formatDayParts } from '@/lib/slot-format';
 import { groupByDay } from '@/lib/slots';
 
 // The times check_availability returned this turn, as the desk's chips, one
-// row per day. A plain click opens the booking card here; any other click (or
-// no JavaScript in a copied link) opens the booking door with the time
-// preselected.
+// row per day. A plain click sends the pick into the conversation; any other
+// click (or no JavaScript in a copied link) opens the booking door with the
+// time preselected.
 export function ChatSlots({
   copy,
   locale,

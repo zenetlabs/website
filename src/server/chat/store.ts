@@ -56,12 +56,18 @@ const sessionRowSchema = z.object({
   locale: z.enum(locales),
   is_test: z.union([z.literal(0), z.literal(1)]),
   user_messages: z.number(),
+  held_at: z.number().nullable(),
+  read_back: z.string().nullable(),
 });
 
 type ClaimedSession = {
   locale: (typeof locales)[number];
   isTest: boolean;
   userMessages: number;
+  // A time was held from this conversation (by its hold button).
+  held: boolean;
+  // The address in the live read-back: the visitor's own.
+  readBackEmail: string | null;
 };
 
 type Claim =
@@ -78,7 +84,7 @@ export async function claimTurn(
     .prepare(
       `UPDATE chat_sessions SET user_messages = user_messages + 1, last_at = ?2
        WHERE id = ?1 AND user_messages < ?3 AND last_at > ?4 AND created_at > ?5
-       RETURNING locale, is_test, user_messages`,
+       RETURNING locale, is_test, user_messages, held_at, read_back`,
     )
     .bind(
       id,
@@ -96,6 +102,8 @@ export async function claimTurn(
         locale: row.locale,
         isTest: row.is_test === 1,
         userMessages: row.user_messages,
+        held: row.held_at !== null,
+        readBackEmail: readBackOf(row.read_back)?.email ?? null,
       },
     };
   }
@@ -532,4 +540,183 @@ export function countAddressTurn(
   usage: { secret: string; address: string; day: string; limit: number },
 ): Promise<boolean> {
   return countAddressUse(db, 'chat_ip_usage', usage);
+}
+
+// The booking details last shown back in a conversation, with the hold
+// button's id and the consent version its line was shown under. One per
+// session: a new read-back replaces it, so an older button stops working.
+const readBackSchema = z.object({
+  id: z.uuid(),
+  slot: z.string(),
+  name: z.string(),
+  email: z.string(),
+  company: z.string().nullable(),
+  topic: z.string(),
+  locale: z.enum(locales),
+  timeZone: z.string(),
+  consentVersion: z.string(),
+  // shown: the button works; claimed: a press is running (since claimedAt);
+  // held: it held the time; failed: refused for good.
+  state: z.enum(['shown', 'claimed', 'held', 'failed']),
+  claimedAt: z.number().nullable(),
+  // What the hold answered, for a repeated press: the pending result.
+  result: z.record(z.string(), z.unknown()).nullable(),
+});
+
+export type StoredReadBack = z.infer<typeof readBackSchema>;
+
+export async function saveReadBack(
+  db: D1Database,
+  sessionId: string,
+  readBack: StoredReadBack,
+): Promise<void> {
+  await db
+    .prepare('UPDATE chat_sessions SET read_back = ?2 WHERE id = ?1')
+    .bind(sessionId, JSON.stringify(readBack))
+    .run();
+}
+
+function readBackOf(raw: unknown): StoredReadBack | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed = readBackSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+const sessionStateSchema = z.object({
+  read_back: z.string().nullable(),
+  held_at: z.number().nullable(),
+  last_at: z.number(),
+  created_at: z.number(),
+});
+
+export type ReadBackClaim =
+  | { status: 'claimed'; readBack: StoredReadBack; isTest: boolean }
+  | { status: 'held'; readBack: StoredReadBack }
+  | { status: 'expired' }
+  | { status: 'already_held' }
+  | { status: 'stale' }
+  | { status: 'busy' }
+  | { status: 'limit' };
+
+// The hold button's press: one atomic UPDATE takes one of the session's
+// attempts and marks the read-back claimed, only while it is the session's
+// latest, shown under the current consent version, not pressed (or its press
+// went quiet for `claimTtlMs`, a Worker that died), no time was held in the
+// session yet, and the session is live. Otherwise it says why.
+export async function claimReadBack(
+  db: D1Database,
+  claim: {
+    sessionId: string;
+    readBackId: string;
+    now: number;
+    max: number;
+    consentVersion: string;
+    claimTtlMs: number;
+  },
+): Promise<ReadBackClaim> {
+  const { sessionId, readBackId, now, max, consentVersion, claimTtlMs } = claim;
+  const row = await db
+    .prepare(
+      `UPDATE chat_sessions
+         SET book_attempts = book_attempts + 1,
+             read_back = json_set(read_back, '$.state', 'claimed', '$.claimedAt', ?2)
+       WHERE id = ?1 AND held_at IS NULL
+         AND json_extract(read_back, '$.id') = ?3
+         AND json_extract(read_back, '$.consentVersion') = ?4
+         AND (json_extract(read_back, '$.state') = 'shown'
+           OR (json_extract(read_back, '$.state') = 'claimed'
+             AND json_extract(read_back, '$.claimedAt') <= ?2 - ?5))
+         AND book_attempts < ?6 AND last_at > ?7 AND created_at > ?8
+       RETURNING read_back, is_test`,
+    )
+    .bind(
+      sessionId,
+      now,
+      readBackId,
+      consentVersion,
+      claimTtlMs,
+      max,
+      now - CHAT_LIMITS.idleMs,
+      now - CHAT_LIMITS.absoluteMs,
+    )
+    .first();
+  const claimed = readBackOf(row?.read_back);
+  if (row !== null && claimed !== null) {
+    return { status: 'claimed', readBack: claimed, isTest: row.is_test === 1 };
+  }
+  const existing = sessionStateSchema.safeParse(
+    await db
+      .prepare(
+        'SELECT read_back, held_at, last_at, created_at FROM chat_sessions WHERE id = ?1',
+      )
+      .bind(sessionId)
+      .first(),
+  );
+  if (!existing.success) return { status: 'expired' };
+  const session = existing.data;
+  if (
+    session.last_at <= now - CHAT_LIMITS.idleMs ||
+    session.created_at <= now - CHAT_LIMITS.absoluteMs
+  ) {
+    return { status: 'expired' };
+  }
+  const readBack = readBackOf(session.read_back);
+  const same = readBack !== null && readBack.id === readBackId;
+  if (session.held_at !== null) {
+    return same && readBack.state === 'held'
+      ? { status: 'held', readBack }
+      : { status: 'already_held' };
+  }
+  if (!same || readBack.consentVersion !== consentVersion) {
+    return { status: 'stale' };
+  }
+  if (readBack.state === 'claimed') return { status: 'busy' };
+  if (readBack.state === 'failed') return { status: 'stale' };
+  return { status: 'limit' };
+}
+
+// The press's outcome on the read-back it was claimed for (never on a newer
+// one): held (the session's one hold, with a note in the transcript so the
+// model knows), failed for good, or shown again after a transient failure.
+export async function settleReadBack(
+  db: D1Database,
+  settle: {
+    sessionId: string;
+    readBackId: string;
+    now: number;
+    state: 'held' | 'failed' | 'shown';
+    result: Record<string, unknown> | null;
+    note: string | null;
+  },
+): Promise<void> {
+  const { sessionId, readBackId, now, state, result, note } = settle;
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE chat_sessions
+           SET read_back = json_set(read_back, '$.state', ?3, '$.claimedAt', NULL, '$.result', json(?4)),
+               held_at = CASE WHEN ?3 = 'held' THEN ?5 ELSE held_at END
+         WHERE id = ?1 AND json_extract(read_back, '$.id') = ?2`,
+      )
+      .bind(sessionId, readBackId, state, JSON.stringify(result), now),
+    ...(note === null
+      ? []
+      : [
+          db
+            .prepare(
+              'INSERT INTO chat_messages (session_id, created_at, role, content, shown) VALUES (?1, ?2, ?3, ?4, ?5)',
+            )
+            .bind(
+              sessionId,
+              now,
+              'assistant',
+              JSON.stringify({ role: 'assistant', content: note }),
+              note,
+            ),
+        ]),
+  ]);
 }

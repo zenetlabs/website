@@ -18,6 +18,7 @@ import { resetChat } from '@/lib/chat-store';
 import { contactDoorAsk } from '@/lib/contact-door';
 
 const postChat = vi.hoisted(() => vi.fn());
+const postHold = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
 // 'interactive' answers execute() with Turnstile's checkbox instead of a token;
@@ -50,7 +51,7 @@ const widget = vi.hoisted(() => {
 });
 const voice = vi.hoisted(() => ({ available: false, openVoice: vi.fn() }));
 
-vi.mock('@/lib/chat-client', () => ({ postChat }));
+vi.mock('@/lib/chat-client', () => ({ postChat, postHold }));
 vi.mock('@/lib/track', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/track')>()),
   track,
@@ -682,13 +683,66 @@ describe('sending', () => {
     const second = chips[1];
     if (!second) throw new Error('no second chip');
     await user.click(second);
+    // The pick goes into the conversation, in the browser's zone.
+    await waitFor(() => expect(postChat).toHaveBeenCalledTimes(2));
+    expect(postChat.mock.lastCall?.[0]).toMatchObject({
+      message: expect.stringMatching(
+        /^Let's do Monday 11 January, \d{1,2}:30 [ap]m\.$/,
+      ),
+    });
     expect(
-      await screen.findByRole('heading', { name: en.booking.title }),
-    ).toBeInTheDocument();
-    // The card shows the time in the browser's zone, which sent the request.
+      screen.queryByRole('heading', { name: en.booking.title }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the details back with the consent line and the button, which holds the time once', async () => {
+    const slot = '2027-01-11T08:00:00.000Z';
+    postChat.mockResolvedValueOnce(
+      ok(
+        { t: 'session', id: '5f0c2a52-6f4e-4a6c-9d4e-0b1d7b3b0a11' },
+        { t: 'slots', zone: 'UTC', starts: [Date.parse(slot)] },
+        { t: 'text', v: 'Is everything right?' },
+        {
+          t: 'read_back',
+          id: '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+          slot,
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          company: null,
+        },
+        { t: 'done', remaining: 17 },
+      ),
+    );
+    open();
+    const { user, box } = await ask('My name is Ada Lovelace, ada@example.com');
+    await user.type(box, '{Enter}');
+    const block = await screen.findByRole('region', {
+      name: en.readBack.title,
+    });
+    expect(block).toHaveTextContent('Ada Lovelace');
+    expect(block).toHaveTextContent('ada@example.com');
+    expect(block).not.toHaveTextContent(en.readBack.company);
     expect(
-      screen.getByText(/^Monday 11 January, \d{1,2}:30 [ap]m$/),
-    ).toBeInTheDocument();
+      within(block).getByRole('link', { name: en.readBack.privacyLink }),
+    ).toHaveAttribute('href', '/privacy');
+    // The chips go once the details are shown back.
+    expect(document.querySelector('[data-chat-slots]')).toBeNull();
+    expect(block).toHaveTextContent(/If this is right, press the button\./);
+    postHold.mockResolvedValue({ kind: 'held', repeated: false });
+    const button = within(block).getByRole('button', {
+      name: en.readBack.confirm,
+    });
+    await user.click(button);
+    expect(postHold).toHaveBeenCalledWith(
+      expect.any(String),
+      '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+    );
+    const held = await screen.findAllByText(/^Held for /);
+    expect(held).toHaveLength(1);
+    expect(
+      within(block).queryByRole('button', { name: en.readBack.confirm }),
+    ).toBeNull();
+    expect(track).toHaveBeenCalledWith('book_request');
   });
 
   it('says when the browser is offline and holds the message', async () => {

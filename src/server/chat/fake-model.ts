@@ -35,11 +35,16 @@ const pricingSchema = z.object({
 const slotsSchema = z.object({
   slots: z.array(z.object({ start: z.string(), label: z.string().optional() })),
 });
+const statusSchema = z.object({ status: z.string() }).loose();
+
+type Result = { tool: string; value: unknown };
 
 type Reading = {
   es: boolean;
   question: string;
-  results: Array<{ tool: string; value: unknown }>;
+  // The tool results of this turn so far, and of the whole conversation.
+  results: Result[];
+  history: Result[];
 };
 
 function textOf(content: unknown): string {
@@ -57,14 +62,8 @@ function lastText(content: unknown): string {
   return parts.success ? (parts.data.at(-1)?.text ?? '') : '';
 }
 
-function read(prompt: unknown): Reading {
-  const messages = promptSchema.parse(prompt);
-  const system = messages.find((message) => message.role === 'system');
-  const users = messages.filter((message) => message.role === 'user');
-  const afterUser = messages.slice(
-    messages.lastIndexOf(users.at(-1) ?? messages[0]) + 1,
-  );
-  const results = afterUser.flatMap((message) =>
+function resultsIn(messages: z.output<typeof promptSchema>): Result[] {
+  return messages.flatMap((message) =>
     message.role === 'tool' && Array.isArray(message.content)
       ? message.content.flatMap((part: unknown) => {
           const parsed = resultSchema.safeParse(part);
@@ -74,10 +73,20 @@ function read(prompt: unknown): Reading {
         })
       : [],
   );
+}
+
+function read(prompt: unknown): Reading {
+  const messages = promptSchema.parse(prompt);
+  const system = messages.find((message) => message.role === 'system');
+  const users = messages.filter((message) => message.role === 'user');
+  const afterUser = messages.slice(
+    messages.lastIndexOf(users.at(-1) ?? messages[0]) + 1,
+  );
   return {
     es: textOf(system?.content).includes(`${CANARY}-ES`),
     question: lastText(users.at(-1)?.content).toLowerCase(),
-    results,
+    results: resultsIn(afterUser),
+    history: resultsIn(messages),
   };
 }
 
@@ -150,9 +159,83 @@ const OFF_GRID_MS = 7 * 60_000;
 const SEARCH_SITE = ['search the site', 'busca en la web'];
 // Drafts a message for the contact form: the contact card e2e.
 const WRITE_TO_US = ['write to you', 'escribiros'];
+// The booking in the conversation: a chip's pick, the details (the hold is
+// the visitor's button, never the model), and the form fallback.
+const PICKED = ["let's do", 'me va bien el'];
+const MY_NAME = ['my name is ', 'me llamo '];
+const IN_A_FORM = ['in a form', 'con un formulario'];
+const TOPIC = 'Automation diagnostic call';
 
-function script({ es, question, results }: Reading): StreamPart[] {
+// The last time check_availability returned in the conversation (the e2e
+// picks the last chip).
+function lastOffered(history: readonly Result[]): string | undefined {
+  for (const result of [...history].reverse()) {
+    if (result.tool !== 'check_availability') continue;
+    const slots = slotsSchema.safeParse(result.value);
+    const last = slots.success ? slots.data.slots.at(-1) : undefined;
+    if (last !== undefined) return last.start;
+  }
+  return undefined;
+}
+
+// "My name is Ada Lovelace, ada@example.com": the name up to the comma, the
+// address as written (the original case comes from the visitor's message).
+function detailsIn(question: string, raw: string) {
+  const marker = MY_NAME.find((word) => question.includes(word)) ?? '';
+  const from = question.indexOf(marker) + marker.length;
+  const rest = raw.slice(from);
+  const name = rest.split(/[,;]/)[0]?.trim() ?? '';
+  const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(raw)?.[0] ?? '';
+  return { name, email };
+}
+
+function statusOf(value: unknown): string | undefined {
+  const parsed = statusSchema.safeParse(value);
+  return parsed.success ? parsed.data.status : undefined;
+}
+
+function script(
+  { es, question, results, history }: Reading,
+  raw: string,
+): StreamPart[] {
   const [last] = results.slice(-1);
+  if (last?.tool === 'book_meeting' && statusOf(last.value) === 'read_back') {
+    return say(
+      es
+        ? '¿Está todo bien? Si es así, pulsa «Sí, reserva esta hora» debajo de los datos.'
+        : 'Is everything right? If so, press "Yes, hold this time" under the details.',
+    );
+  }
+  if (
+    last?.tool === 'book_meeting' &&
+    statusOf(last.value) === 'invalid_input'
+  ) {
+    return say(
+      es
+        ? '¿Me dices tu nombre completo y tu email?'
+        : "What's your full name and email?",
+    );
+  }
+  const offered = lastOffered(history);
+  if (last === undefined && offered !== undefined) {
+    if (has(question, MY_NAME) && question.includes('@')) {
+      return call('book_meeting', {
+        slot: offered,
+        ...detailsIn(question, raw),
+        topic: TOPIC,
+      });
+    }
+    if (has(question, IN_A_FORM)) {
+      return call('book_meeting', { slot: offered, topic: TOPIC });
+    }
+    if (has(question, PICKED)) {
+      return say(
+        es
+          ? 'Perfecto. ¿Me dices tu nombre completo y tu email? Y tu empresa, si quieres.'
+          : "Great. What's your full name and email? Add your company if you like.",
+      );
+    }
+  }
   if (last?.tool === 'check_availability' && has(question, FAKE_TIME)) {
     return say(
       es
@@ -258,7 +341,11 @@ function script({ es, question, results }: Reading): StreamPart[] {
     );
   }
   if (has(question, FAKE_TIME)) return call('check_availability', {});
-  if (has(question, FREE_TIMES)) return call('check_availability', {});
+  if (has(question, FREE_TIMES)) {
+    // A date the e2e names (a spare day of the horizon) is the day to look at.
+    const day = /\b\d{4}-\d{2}-\d{2}\b/.exec(question)?.[0];
+    return call('check_availability', day ? { from: day, to: day } : {});
+  }
   if (has(question, WRONG_ZONE)) return call('check_availability', {});
   // The refusal said where it does not belong, and an inverted FAQ answer:
   // the server takes the first out and replaces the second.
@@ -313,7 +400,11 @@ export function fakeChatModel() {
   return new MockLanguageModelV4({
     modelId: FAKE_ASSISTANT_SENTINEL,
     doStream: async ({ prompt }) => {
-      const parts = script(read(prompt));
+      const reading = read(prompt);
+      const users = promptSchema
+        .parse(prompt)
+        .filter((message) => message.role === 'user');
+      const parts = script(reading, lastText(users.at(-1)?.content));
       return {
         stream: new ReadableStream({
           start(controller) {

@@ -1,5 +1,6 @@
 import { type ModelMessage, type ToolSet, tool } from 'ai';
 import { z } from 'zod';
+import { BOOKING_LIMITS } from '@/lib/booking-limits';
 import type { Proposal } from '@/lib/chat-events';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
@@ -28,9 +29,37 @@ import type {
 const SLOTS_FOR_MODEL = 8;
 const SLOTS_PER_DAY = 3;
 
+// The flow itself is told once, in the prompt's booking rule.
 const CHAT_BOOK_DESCRIPTION: Record<Locale, string> = {
-  en: 'Proposes a free 30-minute call at a slot returned by check_availability. Nothing is booked yet: a card below the reply shows the time, the visitor fills in their name and email there and sends it, then gets an email with a link, and the call is booked when they click it.',
-  es: 'Propone una llamada gratuita de 30 minutos en una hora devuelta por check_availability. Todavía no se reserva nada: una tarjeta bajo la respuesta muestra la hora, el visitante rellena ahí su nombre y su email y la envía, recibe un correo con un enlace y la llamada queda reservada cuando lo pulsa.',
+  en: "Shows a free 30-minute call at a slot check_availability returned back to the visitor, with their name and email, under the website's hold button. It never holds a time.",
+  es: 'Muestra al visitante una llamada gratuita de 30 minutos en una hora devuelta por check_availability, con su nombre y su email, bajo el botón de reserva de la web. Nunca guarda una hora.',
+};
+
+const DETAIL_DESCRIPTIONS: Record<
+  Locale,
+  { name: string; email: string; company: string }
+> = {
+  en: {
+    name: "The visitor's full name as they wrote it in this conversation. Leave it out only when they asked for a form.",
+    email:
+      "The visitor's email exactly as they wrote it. Leave it out only when they asked for a form.",
+    company: "The visitor's company, only if they gave one.",
+  },
+  es: {
+    name: 'El nombre completo del visitante tal cual lo escribió en esta conversación. Omítelo solo si pidió un formulario.',
+    email:
+      'El email del visitante exactamente como lo escribió. Omítelo solo si pidió un formulario.',
+    company: 'La empresa del visitante, solo si la dio.',
+  },
+};
+
+// The details of a booking as the website showed them back: the instant, the
+// name and company trimmed, the email lowercased.
+export type BookingDetails = {
+  slot: string;
+  name: string;
+  email: string;
+  company: string | null;
 };
 
 export type NavigateEvent = {
@@ -57,6 +86,16 @@ export type ChatToolContext = {
   onProposal: (proposal: Proposal) => void;
   // `already_shown`: one draft a turn. `dropped`: the guards or a stopped turn.
   onContactDraft: (message: string) => 'shown' | 'already_shown' | 'dropped';
+  // The visitor's latest message asks for a form: only then does a booking
+  // without details open the card (a chip's pick never does).
+  formAsked: boolean;
+  // The addresses the visitor typed (and the live read-back's): book_meeting
+  // takes no other, so a model cannot fix a typo or invent an address.
+  visitorEmails: ReadonlySet<string>;
+  // A time was already held from this conversation: no second one.
+  held: boolean;
+  // The details to show back with the hold button, once the turn shows them.
+  onReadBack: (readBack: { details: BookingDetails; topic: string }) => void;
 };
 
 export function chatToolNames(site: SiteFlags): string[] {
@@ -255,7 +294,30 @@ export type ChatTool = {
   ) => unknown | Promise<unknown>;
 };
 
-const bookingProposal = bookingInputSchema.pick({ slot: true, topic: true });
+function chatBookingInput(locale: Locale) {
+  const described = DETAIL_DESCRIPTIONS[locale];
+  return z.object({
+    slot: bookingInputSchema.shape.slot,
+    topic: bookingInputSchema.shape.topic,
+    name: z
+      .string()
+      .max(BOOKING_LIMITS.name)
+      .optional()
+      .describe(described.name),
+    email: z
+      .string()
+      .max(BOOKING_LIMITS.email)
+      .optional()
+      .describe(described.email),
+    company: z
+      .string()
+      .max(BOOKING_LIMITS.company)
+      .optional()
+      .describe(described.company),
+  });
+}
+
+type ChatBookingInput = z.output<ReturnType<typeof chatBookingInput>>;
 
 // What a book_meeting for a time that was never offered answers, by case, in
 // the reply language: that day's free times, the nearest ones when the day is
@@ -412,26 +474,142 @@ export function proposalMade(messages: readonly ModelMessage[]): boolean {
   );
 }
 
+function textOrNull(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
+}
+
+type Details =
+  | { status: 'none' }
+  | { status: 'missing'; missing: 'name' | 'email' }
+  | { status: 'invalid'; fields: string[] }
+  | { status: 'ok'; details: BookingDetails; topic: string };
+
+// The visitor's details in a book_meeting call, checked as the booking form
+// checks them. An empty string counts as absent.
+function detailsOf(
+  input: ChatBookingInput,
+  wanted: number,
+  ctx: ChatToolContext,
+): Details {
+  const name = textOrNull(input.name);
+  const email = textOrNull(input.email);
+  if (name === null && email === null) return { status: 'none' };
+  if (name === null) return { status: 'missing', missing: 'name' };
+  if (email === null) return { status: 'missing', missing: 'email' };
+  const company = textOrNull(input.company);
+  const parsed = bookingInputSchema.safeParse({
+    slot: new Date(wanted).toISOString(),
+    topic: input.topic,
+    name,
+    email,
+    ...(company === null ? {} : { company }),
+    locale: ctx.locale,
+    timeZone: ctx.timeZone,
+  });
+  if (!parsed.success) {
+    return {
+      status: 'invalid',
+      fields: [
+        ...new Set(parsed.error.issues.map((issue) => String(issue.path[0]))),
+      ],
+    };
+  }
+  return {
+    status: 'ok',
+    topic: parsed.data.topic,
+    details: {
+      slot: parsed.data.slot,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      company: parsed.data.company ?? null,
+    },
+  };
+}
+
+const NOTES: Record<Locale, { details: string; email: string; held: string }> =
+  {
+    en: {
+      details:
+        'Ask for their full name and email in one message, then call book_meeting with them. The card opens only when they ask for a form.',
+      email:
+        'Use the email exactly as the visitor typed it. If it looks mistyped, ask them to write it again; never correct or invent it.',
+      held: 'A time is already held from this conversation. They confirm it from the email; to change it they use the booking page (navigate to book) or write to hello@zenetlabs.com.',
+    },
+    es: {
+      details:
+        'Pídele en un mensaje su nombre completo y su email y después llama a book_meeting con ellos. La tarjeta solo se abre si pide un formulario.',
+      email:
+        'Usa el email exactamente como lo escribió el visitante. Si parece mal escrito, pídele que lo vuelva a escribir; no lo corrijas ni lo inventes nunca.',
+      held: 'Ya hay una hora guardada desde esta conversación. La confirma desde el correo; para cambiarla usa la página de reservas (navigate a book) o escribe a hello@zenetlabs.com.',
+    },
+  };
+
+// Without details it opens the card (only for a visitor who asked for a form);
+// with them it shows them back with the hold button. It never holds: only the
+// visitor's press of that button does, on the server.
+function booked(
+  input: ChatBookingInput,
+  wanted: number,
+  ctx: ChatToolContext,
+): unknown {
+  const notes = NOTES[ctx.language ?? ctx.locale];
+  if (ctx.held) {
+    return { status: 'rejected', reason: 'already_held', note: notes.held };
+  }
+  const found = detailsOf(input, wanted, ctx);
+  if (found.status === 'none') {
+    if (!ctx.formAsked) {
+      return {
+        status: 'invalid_input',
+        missing: 'details',
+        note: notes.details,
+      };
+    }
+    ctx.onProposal({
+      slot: new Date(wanted).toISOString(),
+      topic: input.topic,
+    });
+    return { status: 'awaiting_confirmation' };
+  }
+  if (found.status === 'missing') {
+    return { status: 'invalid_input', missing: found.missing };
+  }
+  if (found.status === 'invalid') {
+    return { status: 'invalid_input', invalid: found.fields };
+  }
+  const { details, topic } = found;
+  if (!ctx.visitorEmails.has(details.email)) {
+    return { status: 'invalid_input', invalid: ['email'], note: notes.email };
+  }
+  ctx.onReadBack({ details, topic });
+  return {
+    status: 'read_back',
+    ...details,
+    label: formatSlotLabel(ctx.language ?? ctx.locale, wanted, ctx.timeZone),
+    held: false,
+  };
+}
+
 function bookingTool(
   ctx: ChatToolContext,
   availability: ServerTool | undefined,
 ): ChatTool {
-  const propose = (wanted: number, topic: string) => {
-    ctx.onProposal({ slot: new Date(wanted).toISOString(), topic });
-    return { status: 'awaiting_confirmation' };
-  };
+  const schema = chatBookingInput(ctx.locale);
   return {
     description: CHAT_BOOK_DESCRIPTION[ctx.locale],
-    inputSchema: bookingProposal,
+    inputSchema: schema,
     execute: async (input, messages) => {
-      const parsed = bookingProposal.safeParse(input);
+      const parsed = schema.safeParse(input);
       if (!parsed.success) return { status: 'invalid_input' };
-      const { slot, topic } = parsed.data;
+      const { slot } = parsed.data;
       const wanted = Date.parse(slot);
       const offered = toolSlots(messages).map((shown) => shown.start);
-      if (offered.includes(wanted)) return propose(wanted, topic);
+      if (offered.includes(wanted)) return booked(parsed.data, wanted, ctx);
       const missed = await notOffered(slot, wanted, availability, ctx);
-      return missed.status === 'proposed' ? propose(wanted, topic) : missed;
+      return missed.status === 'proposed'
+        ? booked(parsed.data, wanted, ctx)
+        : missed;
     },
   };
 }

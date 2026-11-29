@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { NAVIGATE_SECTIONS } from '@/lib/navigate';
-import { sharedRules } from '@/server/chat/prompt';
+import { sharedBookingSentences, sharedRules } from '@/server/chat/prompt';
 import { voicePrompt } from '@/server/voice/prompt';
 import { siteConfig } from '../../../site.config';
 import { SERVICES } from '../../../test/page-content';
@@ -64,24 +64,33 @@ describe.each(['en', 'es'] as const)('voicePrompt (%s)', (locale) => {
   it('carries the shared rules word for word', async () => {
     const prompt = await voicePrompt(locale, SITE, NAMES);
     const features = { booking: true, estimate: false };
-    const rules = sharedRules(locale, features);
+    const rules = sharedRules(locale, features, 'voice');
     for (const key of [
+      'persona',
       'facts',
       'prices',
       'scope',
       'instructions',
+      'booking',
+      'personal',
       'honesty',
       'legal',
     ] as const) {
       expect(prompt, key).toContain(rules[key]);
     }
+    for (const sentence of sharedBookingSentences(locale)) {
+      expect(prompt).toContain(sentence);
+    }
     expect(prompt).toContain(rules.header);
+    expect(prompt.indexOf(rules.persona)).toBeLessThan(
+      prompt.indexOf(rules.header),
+    );
   });
 
   it('has none of the chat-only rules and no chat canary', async () => {
     const prompt = await voicePrompt(locale, SITE, NAMES);
     expect(prompt).not.toMatch(
-      /ZL-ASSIST|THIS TURN|ESTE TURNO|VISITOR MESSAGE|120 words|120 palabras|Markdown/,
+      /ZL-ASSIST|THIS TURN|ESTE TURNO|VISITOR MESSAGE|120 words|120 palabras|Markdown|buttons under your reply|botones debajo|a card opens|se le abre una tarjeta/,
     );
   });
 
@@ -100,6 +109,7 @@ describe.each(['en', 'es'] as const)('voicePrompt (%s)', (locale) => {
 
   it('stays short enough, free of placeholders and in the right market', async () => {
     const prompt = await voicePrompt(locale, SITE, NAMES);
+    console.log(`voice prompt ${locale}: ${prompt.length} characters`);
     expect(prompt.length).toBeLessThanOrEqual(32_000);
     expect(prompt).not.toMatch(/TODO|\[X\]|https?:\/\//);
     expect(prompt).not.toContain(locale === 'en' ? '€' : 'S$');

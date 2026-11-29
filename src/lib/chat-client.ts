@@ -2,6 +2,8 @@ import {
   type ChatEvent,
   type ChatFailure,
   type ChatRequestBody,
+  type HoldOutcome,
+  holdOutcomeOf,
   isChatEvent,
   isChatFailure,
 } from '@/lib/chat-events';
@@ -75,5 +77,25 @@ export async function postChat(
     return isChatFailure(failure) ? failure : UNAVAILABLE;
   } catch {
     return UNAVAILABLE;
+  }
+}
+
+// The visitor's press of "Yes, hold this time": the session and the read-back
+// it was shown for, nothing else (the server has the details).
+export async function postHold(
+  sessionId: string,
+  readBackId: string,
+): Promise<HoldOutcome> {
+  try {
+    const response = await fetch('/api/book/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, readBackId }),
+    });
+    if (!response.ok) return holdOutcomeOf(response.status, undefined);
+    const body: unknown = await response.json().catch(() => undefined);
+    return holdOutcomeOf(response.status, body);
+  } catch {
+    return { kind: 'error' };
   }
 }

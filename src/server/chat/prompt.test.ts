@@ -5,6 +5,8 @@ import type { SiteFlags } from '@/lib/page-registry';
 import { CANARY } from '@/server/chat/guard';
 import {
   featuresOf,
+  sharedBookingSentences,
+  sharedRules,
   staticPrompt,
   systemPrompt,
   turnContext,
@@ -74,6 +76,34 @@ describe.each(locales)('staticPrompt(%s)', (locale) => {
 
   it('numbers nine rules', () => {
     expect(live.match(/^\d\. /gm)).toHaveLength(9);
+  });
+
+  it('carries the persona section before RULES', () => {
+    const heading = locale === 'en' ? 'HOW YOU TALK' : 'CÓMO HABLAS';
+    for (const prompt of [live, dark]) {
+      expect(prompt).toContain(`\n\n${heading}\n`);
+      expect(prompt.indexOf(heading)).toBeLessThan(
+        prompt.indexOf(locale === 'en' ? 'RULES (' : 'REGLAS ('),
+      );
+    }
+  });
+
+  it('has no 120-word cap and no ban on asking for the name or email', () => {
+    expect(live).not.toMatch(
+      /120 words|120 palabras|Don't ask for their name or email|No le pidas el nombre ni el email|You cannot book on your own|No puedes reservar por tu cuenta/,
+    );
+  });
+
+  it('carries the shared booking flow word for word, with the read-back clause', () => {
+    const rules = sharedRules(locale, featuresOf(LIVE), 'chat');
+    expect(live).toContain(rules.booking);
+    expect(live).toContain(rules.personal);
+    expect(live).toContain(rules.persona);
+    for (const sentence of sharedBookingSentences(locale)) {
+      expect(live).toContain(sentence);
+    }
+    expect(live).toContain('gmial.com');
+    expect(dark).not.toContain(sharedBookingSentences(locale)[0]);
   });
 
   it('describes only the tools that are on', () => {
