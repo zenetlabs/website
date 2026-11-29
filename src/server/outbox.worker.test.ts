@@ -484,7 +484,7 @@ describe('booking emails', () => {
     expect(two?.body).toBe(one?.body);
     expect(two?.key).toMatch(/^booking-email\/verify-1\//);
     expect(JSON.parse(two?.body ?? '{}').text).toMatch(
-      /https:\/\/zenetlabs\.com\/book\?confirm=b-1\./,
+      /https:\/\/zenetlabs\.com\/contact\?confirm=b-1\.[\w-]+&door=book/,
     );
   });
 

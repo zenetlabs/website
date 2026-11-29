@@ -11,6 +11,7 @@ import { NOTIFY_TO, sentFor, uniqueEmail } from './fakes';
 import { stillIntro, test } from './fixtures';
 import {
   BOOKING_PUBLISHED,
+  BOOKING_URLS,
   gotoHydrated,
   OBSERVER,
   PAGES,
@@ -433,7 +434,7 @@ test.describe('events', () => {
     await page.locator('a[data-cta="hero"]').click();
     expect(entries).toContainEqual(['event', 'cta_click', { cta_id: 'hero' }]);
     if (BOOKING_PUBLISHED) {
-      await page.waitForURL('**/book');
+      await page.waitForURL(/\/contact\?door=book$/);
       await page.waitForFunction(() => window.zenetTracking === true);
     }
 
@@ -441,7 +442,9 @@ test.describe('events', () => {
       .getByRole('navigation', { name: 'Language', exact: true })
       .getByRole('link', { name: 'Español' })
       .click();
-    await page.waitForURL(BOOKING_PUBLISHED ? '**/es/reservar' : '**/es');
+    await page.waitForURL(
+      BOOKING_PUBLISHED ? /\/es\/contacto\?door=book$/ : '**/es',
+    );
     expect(entries).toContainEqual(['event', 'language_switch', undefined]);
   });
 
@@ -454,20 +457,27 @@ test.describe('events', () => {
       .getByRole('navigation', { name: 'Language', exact: true })
       .getByRole('link', { name: 'Español' })
       .click();
-    await page.waitForURL(BOOKING_PUBLISHED ? '**/es/reservar' : '**/es');
+    await page.waitForURL(
+      BOOKING_PUBLISHED ? /\/es\/contacto\?door=book$/ : '**/es',
+    );
     await settled(page);
     expect(entries.filter((entry) => entry[0] === 'event')).toEqual([]);
     expect(requests).toEqual([]);
   });
 
   test('every booking CTA on every page is tracked', async ({ request }) => {
-    for (const path of PAGES.filter((entry) => entry !== LEGAL_NOTICE)) {
+    for (const path of [
+      ...PAGES.filter((entry) => entry !== LEGAL_NOTICE),
+      ...BOOKING_URLS.slice(0, 2),
+    ]) {
       const html = (await (await request.get(path)).text()).replace(
         /<footer[\s\S]*<\/footer>/,
         '',
       );
       const anchors = (html.match(/<a\b[^>]*>/g) ?? []).filter((tag) =>
-        /href="(?:\/contact|\/es\/contacto|\/book|\/es\/reservar)"/.test(tag),
+        /href="(?:\/contact|\/es\/contacto)(?:\?door=book(?:&amp;slot=\d+)?)?"/.test(
+          tag,
+        ),
       );
       for (const tag of anchors.filter((tag) => !tag.includes('hrefLang'))) {
         expect(tag, `${path} ${tag}`).toContain('data-cta="');

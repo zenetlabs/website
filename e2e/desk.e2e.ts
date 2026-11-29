@@ -42,7 +42,7 @@ test.describe('the desk slots', () => {
     });
   }
 
-  test('a slot chip opens /book with that time already picked', async ({
+  test('a slot chip opens the booking door with that time already picked', async ({
     page,
   }) => {
     await gotoHydrated(page, '/');
@@ -50,9 +50,13 @@ test.describe('the desk slots', () => {
     await expect(chip).toBeVisible({ timeout: 15_000 });
     const href = (await chip.getAttribute('href')) ?? '';
     const start = Number(new URL(href, 'http://x').searchParams.get('slot'));
-    expect(href).toMatch(/^\/book\?slot=\d+$/);
+    expect(href).toMatch(/^\/contact\?door=book&slot=\d+$/);
     await chip.click();
     await expect(page).toHaveURL(href);
+    await expect(page.locator('#door-book-tab')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await expect(
       page.locator(
         `input[name="slot"][value="${new Date(start).toISOString()}"]`,
@@ -73,7 +77,7 @@ test.describe('the desk slots', () => {
     });
     await expect(
       rail.getByRole('link', { name: desk.slots.seeAvailable }),
-    ).toHaveAttribute('href', '/book');
+    ).toHaveAttribute('href', '/contact?door=book');
     await expect(rail.locator('.slot-chip')).toHaveCount(0);
     await expect(
       rail.locator('[role="progressbar"], [aria-busy="true"]'),

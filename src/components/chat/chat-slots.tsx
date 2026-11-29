@@ -3,7 +3,7 @@ import { CtaLink } from '@/components/cta-link';
 import { SlotChips } from '@/components/slot-chips';
 import type { ChatCopy } from '@/content/types';
 import type { Locale } from '@/lib/i18n';
-import { pagePath } from '@/lib/page-registry';
+import { bookingHref } from '@/lib/nav';
 import { isPlainClick } from '@/lib/plain-click';
 import { chipsOf, type SlotChip, zoneName } from '@/lib/slot-chip';
 import { formatDayParts } from '@/lib/slot-format';
@@ -11,22 +11,23 @@ import { groupByDay } from '@/lib/slots';
 
 // The times check_availability returned this turn, as the desk's chips, one
 // row per day. A plain click opens the booking card here; any other click (or
-// no JavaScript in a copied link) opens /book with the time preselected.
+// no JavaScript in a copied link) opens the booking door with the time
+// preselected.
 export function ChatSlots({
   copy,
   locale,
   zone,
   starts,
   onPick,
-  onOpen,
+  onSeeAll,
 }: {
   copy: ChatCopy;
   locale: Locale;
   zone: string;
   starts: readonly number[];
   onPick: (start: number) => void;
-  // Opens a page inside the app (the conversation stays), as navigate does.
-  onOpen: (href: string, event: MouseEvent<HTMLAnchorElement>) => void;
+  // Opens the booking door inside the app (the conversation stays).
+  onSeeAll: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const days = groupByDay(
     starts.map((start) => ({ start, end: start })),
@@ -65,9 +66,9 @@ export function ChatSlots({
       })}
       <CtaLink
         cta="chat_times"
-        href={pagePath(locale, 'book')}
+        href={bookingHref(locale)}
         className="chat-more"
-        onClick={(event) => onOpen(pagePath(locale, 'book'), event)}
+        onClick={onSeeAll}
       >
         {copy.slots.seeAll}
         <span aria-hidden="true" className="icon icon-arrow" />

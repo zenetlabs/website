@@ -15,6 +15,7 @@ import {
 } from './fakes';
 import { test } from './fixtures';
 import {
+  BOOK_PAIR,
   BOOKING_PUBLISHED,
   CASE_PAIR,
   CASES_HUB,
@@ -345,6 +346,27 @@ for (const locale of LOCALES) {
     const last = hrefs.at(-1) ?? '#none';
     await links.last().click();
     await expect(page).toHaveURL(new RegExp(`${last}$`));
+    if (BOOKING_PUBLISHED) {
+      await expect(
+        page.locator(
+          '#door-book [data-booking="waiting"] a[data-cta="contact_book"]',
+        ),
+      ).toHaveAttribute('href', BOOK_PAIR[locale]);
+    }
+  });
+
+  test(`${BOOK_PAIR[locale]} shows the times without JavaScript`, async ({
+    page,
+  }) => {
+    test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+    await page.goto(BOOK_PAIR[locale]);
+    await expect(
+      page.locator('#door-book [data-booking="open"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('#door-book .cal-day[data-status="open"]').first(),
+    ).toBeVisible();
+    await expect(page.locator('#door-book noscript p')).toBeVisible();
   });
 
   test(`${path} desk chip and composer reach the prefilled form without JavaScript`, async ({

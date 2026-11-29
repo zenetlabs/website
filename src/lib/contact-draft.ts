@@ -1,5 +1,6 @@
+import { onContact } from '@/lib/contact-door';
 import type { Locale } from '@/lib/i18n';
-import { contactWithMessage, navHref } from '@/lib/nav';
+import { contactWithMessage } from '@/lib/nav';
 
 // An agent's draft: short enough to keep `?message=` a small URL.
 export const AGENT_MESSAGE_MAX = 1500;
@@ -30,7 +31,7 @@ export function contactDraftTarget(
 ): { url: string } | { current: true } | null {
   const clean = agentMessage(message);
   if (clean === null) return null;
-  return pathname === navHref(locale, { page: 'contact' })
+  return onContact(locale, pathname)
     ? { current: true }
     : { url: contactWithMessage(locale, clean) };
 }

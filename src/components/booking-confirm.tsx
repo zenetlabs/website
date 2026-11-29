@@ -4,7 +4,7 @@ import { DEFAULT_ZONE } from '@/content/booking-rules';
 import type { BookingConfirmCopy, BookPageContent } from '@/content/types';
 import type { ConfirmView } from '@/lib/confirm-view';
 import type { Locale } from '@/lib/i18n';
-import { pagePath } from '@/lib/page-registry';
+import { bookingHref } from '@/lib/nav';
 import { formatSlotLabel, formatSlotTime } from '@/lib/slot-format';
 import { trackBookingConfirm } from '@/lib/track';
 import { zoneLabel } from '@/lib/zone-label';
@@ -54,7 +54,7 @@ export function BookingConfirm({
   const entry = confirm.states[view.state];
   const pick = PICK_AGAIN.has(view.state) ? (
     <p>
-      <a href={pagePath(locale, 'book')} className={TEXT_LINK}>
+      <a href={bookingHref(locale)} className={TEXT_LINK}>
         {confirm.pick}
       </a>
     </p>

@@ -10,7 +10,7 @@ import { CHAT_LIMITS } from '@/lib/assistant-limits';
 import type { ChatError, ChatEvent, Proposal } from '@/lib/chat-events';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
-import { isPublished, type PageId, pagePath } from '@/lib/page-registry';
+import { type NavigateTarget, navigateHref } from '@/lib/navigate';
 import { isLiveHost } from '@/lib/redirects';
 import { canonicalZone } from '@/lib/slots';
 import { noop, utcDay } from '@/lib/time';
@@ -254,7 +254,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     ...toolNumbers(past.messages),
   ]);
   const now = deps.now();
-  const booking = isPublished('book', deps.site);
+  const booking = deps.site.booking.published;
   // One accumulator for the slot guard and the chips: the chips are the times
   // check_availability (or a missed book_meeting) returned in this turn, from
   // `pastSlots` on.
@@ -338,7 +338,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   outcome.promptChars = system.length + context.length;
   outcome.historyChars = past.chars;
   const buffer = new SentenceBuffer();
-  const offered = new Set<PageId>();
+  const offered = new Set<NavigateTarget>();
   // After a leak the model is read to its end and ignored: aborting a stream in
   // flight makes the SDK throw inside its own pipeline.
   let stopped = false;
@@ -366,7 +366,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     outcome.firstTextMs ??= Date.now() - started;
     turn.emit({ t: 'text', v: text });
   };
-  const offer = (page: PageId, href = pagePath(locale, page)) => {
+  const offer = (page: NavigateTarget, href = navigateHref(locale, page)) => {
     if (offered.has(page)) return;
     offered.add(page);
     turn.emit({ t: 'navigate', page, href });

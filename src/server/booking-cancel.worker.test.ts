@@ -158,7 +158,7 @@ describe('the owner cancel page', () => {
         'Cancelada: tu llamada con Zenet Labs, martes 12 de enero, 17:00',
       ],
     ]);
-    expect(world.sent[0]?.text).toContain(`${ORIGIN}/es/reservar`);
+    expect(world.sent[0]?.text).toContain(`${ORIGIN}/es/contacto?door=book`);
     expect(world.sent[0]?.text).not.toContain('Lovelace');
   });
 

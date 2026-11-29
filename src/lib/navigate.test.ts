@@ -27,7 +27,12 @@ describe('resolveNavigation', () => {
 
   it('refuses unpublished pages and pages missing in the locale', () => {
     expect(resolveNavigation({ page: 'book' }, 'en', OFF)).toBeNull();
-    expect(resolveNavigation({ page: 'book' }, 'en', ON)).toBe('/book');
+    expect(resolveNavigation({ page: 'book' }, 'en', ON)).toBe(
+      '/contact?door=book',
+    );
+    expect(resolveNavigation({ page: 'book' }, 'es', ON)).toBe(
+      '/es/contacto?door=book',
+    );
     expect(resolveNavigation({ page: 'verifactu' }, 'en', ON)).toBeNull();
     expect(resolveNavigation({ page: 'calculator' }, 'en', ON)).toBeNull();
   });

@@ -125,13 +125,12 @@ test('the site-reading tools answer 200 envelopes, and the contact form tool is 
   expect(read).toContain('"status":"section"');
   expect(read).toContain('S$');
 
+  // `book` is the contact page's booking door, not a page.
   expect(
-    toolEnvelope.parse(
-      await (
-        await request.post('/api/tools/get_page', { data: { page: 'book' } })
-      ).json(),
-    ).result,
-  ).toMatchObject({ status: 'not_available' });
+    (
+      await request.post('/api/tools/get_page', { data: { page: 'book' } })
+    ).status(),
+  ).toBe(400);
   expect(
     (
       await request.post('/api/tools/get_page', { data: { page: '/pricing' } })

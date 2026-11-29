@@ -181,6 +181,9 @@ export function LazyTurnstile({
     <Suspense fallback={null}>
       <TurnstileWidget
         instance={instance}
+        // One per action: two widgets on a page (the contact form and the
+        // booking form) must not share the default id.
+        id={`turnstile-${action}`}
         siteKey={SITE.turnstileSiteKey}
         options={{
           action,

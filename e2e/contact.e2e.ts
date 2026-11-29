@@ -3,6 +3,7 @@ import { attemptsFor, sentFor, uniqueEmail } from './fakes';
 import { test } from './fixtures';
 import {
   ASSISTANT_PUBLISHED,
+  BOOK_PAIR,
   BOOKING_PUBLISHED,
   CONTACT_PAIR,
   expectDoorOpen,
@@ -120,32 +121,63 @@ test('Send is enabled before the check: a press waits for it, then sends', async
   await expect.poll(async () => (await sentFor(email)).length).toBe(2);
 });
 
-test('the booking card shows the next free times as chips, in the same box', async ({
+test('opening the book door loads the tool once, in the page', async ({
   page,
 }) => {
   test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route('**/api/book/slots', async (route) => {
-    await held;
-    await route.continue();
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/book/slots')) calls.push(request.url());
   });
   await gotoHydrated(page, CONTACT_PAIR.en);
-  await openDoor(page, 'book');
-  const card = page.locator('.contact-book');
-  await expect(card.locator('[data-slot-fallback]')).toBeVisible();
-  const before = await card.boundingBox();
-  release();
-  const chips = card.locator('.slot-chip');
-  await expect(chips.first()).toBeVisible({ timeout: 15_000 });
-  expect(await chips.count()).toBeLessThanOrEqual(3);
-  await expect(chips.first()).toHaveAttribute('href', /^\/book\?slot=\d+$/);
-  const after = await card.boundingBox();
-  expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(
-    2,
+  await expect(page.locator('#door-book [data-booking="waiting"]')).toHaveCount(
+    1,
   );
+  await openDoor(page, 'book');
+  await expect(page.locator('#door-book [data-booking="open"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(calls).toHaveLength(1);
+  expect(new URL(page.url()).pathname).toBe('/contact');
+  await openDoor(page, 'message');
+  await openDoor(page, 'book');
+  await page.waitForTimeout(300);
+  expect(calls).toHaveLength(1);
+});
+
+test('typed booking details survive a switch to the message door and back', async ({
+  page,
+}) => {
+  test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+  await gotoHydrated(page, BOOK_PAIR.en);
+  const name = page.locator('#door-book').getByLabel('Name');
+  await expect(name).toBeEnabled();
+  await name.fill('Ada Lovelace');
+  await openDoor(page, 'message');
+  await page.locator('#door-message').getByLabel('Name').fill('Grace Hopper');
+  await openDoor(page, 'book');
+  await expect(name).toHaveValue('Ada Lovelace');
+  await openDoor(page, 'message');
+  await expect(page.locator('#door-message').getByLabel('Name')).toHaveValue(
+    'Grace Hopper',
+  );
+});
+
+test('the door URL opens the book door from the first paint, with no flash', async ({
+  page,
+  request,
+}) => {
+  test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+  const html = await (await request.get(BOOK_PAIR.en)).text();
+  expect(html).toMatch(
+    /<div id="door-book" data-door-panel="true" data-open="">/,
+  );
+  expect(html).toMatch(/<div id="door-message" data-door-panel="true">/);
+  expect(html).toContain('data-booking="open"');
+  await gotoHydrated(page, BOOK_PAIR.en);
+  await expectDoorOpen(page, 'book');
+  await expect(page.locator('#door-message')).toBeHidden();
+  await expect(page.locator('#door-book [data-booking="open"]')).toBeVisible();
 });
 
 const INK_DOORS = [
@@ -167,7 +199,7 @@ for (const viewport of [
       await openDoor(page, door);
       if (door === 'book') {
         await expect(
-          page.locator('.contact-book .slot-chip').first(),
+          page.locator('#door-book [data-booking="open"]'),
         ).toBeVisible({ timeout: 15_000 });
       }
       const inks = await page.evaluate(() => {
@@ -214,7 +246,7 @@ test('the doors work from the keyboard and keep what was typed', async ({
     'needs all three doors',
   );
   await gotoHydrated(page, CONTACT_PAIR.en);
-  await page.getByLabel('Name').fill('Ada Lovelace');
+  await page.locator('#door-message').getByLabel('Name').fill('Ada Lovelace');
   await page.locator('#door-message-tab').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#door-book-tab')).toBeFocused();
@@ -227,7 +259,9 @@ test('the doors work from the keyboard and keep what was typed', async ({
   await expectDoorOpen(page, 'message');
   await page.keyboard.press('Tab');
   await expect(page.locator('#door-message')).toBeFocused();
-  await expect(page.getByLabel('Name')).toHaveValue('Ada Lovelace');
+  await expect(page.locator('#door-message').getByLabel('Name')).toHaveValue(
+    'Ada Lovelace',
+  );
 });
 
 for (const viewport of [

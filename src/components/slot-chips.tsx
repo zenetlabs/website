@@ -1,8 +1,8 @@
 import type { MouseEvent } from 'react';
 import { CtaLink } from '@/components/cta-link';
 import type { Locale } from '@/lib/i18n';
-import { pagePath } from '@/lib/page-registry';
-import { type SlotChip, slotHref } from '@/lib/slot-chip';
+import { bookingHref } from '@/lib/nav';
+import type { SlotChip } from '@/lib/slot-chip';
 import type { CtaId } from '@/lib/track';
 
 // The free times as chips: the home desk and close, the contact page and the
@@ -32,7 +32,7 @@ export function SlotChips({
         <li key={chip.start} className="grid">
           <CtaLink
             cta={cta}
-            href={slotHref(locale, chip.start)}
+            href={bookingHref(locale, chip.start)}
             className="slot-chip"
             label={chip.label}
             onClick={onPick ? (event) => onPick(chip, event) : undefined}
@@ -47,11 +47,7 @@ export function SlotChips({
   return (
     <div className="slot-ready">
       {row}
-      <CtaLink
-        cta={seeAllCta}
-        href={pagePath(locale, 'book')}
-        className="slot-more"
-      >
+      <CtaLink cta={seeAllCta} href={bookingHref(locale)} className="slot-more">
         {seeAll}
         <span aria-hidden="true" className="icon icon-arrow" />
       </CtaLink>

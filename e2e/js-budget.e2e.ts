@@ -14,6 +14,8 @@ import { legalNotice } from '../src/content/es/legal-notice';
 import { pricingPage as esPricing } from '../src/content/es/pricing';
 import { test } from './fixtures';
 import {
+  BOOK_PAIR,
+  BOOKING_PUBLISHED,
   CALCULATOR_PAIR,
   CALCULATOR_PUBLISHED,
   CALCULATOR_RESULTS,
@@ -38,14 +40,18 @@ const { FAQ } = await import('../test/faq');
 // by the owner on 2026-11-25 when the count became honest: it used to see only
 // a route's direct imports. Lhci mobile performance stays the real guard.
 const BUDGET = 143_500;
-// Home (the Switchboard and the Agent Desk) and /book (the emailed-link views).
+// Home only (the Switchboard and the Agent Desk). The booking tool is lazy on
+// the contact page's book door, which keeps the contact budget.
 const RAISED_BUDGET = 145_000;
-const RAISED_PATHS = new Set(['/', '/es', '/book', '/es/reservar']);
+const RAISED_PATHS = new Set(['/', '/es']);
+
+const DOOR_URLS = BOOKING_PUBLISHED ? [BOOK_PAIR.en, BOOK_PAIR.es] : [];
 
 const URLS = [
   ...PAIRS.flatMap(({ en, es }) => [en, es]),
   ...ES_ONLY_PAGES,
   ...CALCULATOR_RESULTS,
+  ...DOOR_URLS,
 ];
 
 type Kind =
@@ -289,7 +295,7 @@ const WATERFALL_PATHS = [
   '/pricing',
   '/about',
   '/contact',
-  '/book',
+  ...DOOR_URLS.slice(0, 1),
   SERVICE_PAIRS.agents.en,
   SERVICE_PAIRS.maintenance.es,
   HOLDED_PAGES[1],
@@ -317,13 +323,28 @@ const LEGAL_PATHS = new Set(['/privacy', '/cookies']);
 test('the aviso legal meta stays out of the up-front scripts of other pages', async ({
   request,
 }) => {
-  for (const path of ['/', '/es', '/book', '/contact']) {
+  for (const path of ['/', '/es', ...DOOR_URLS.slice(0, 1), '/contact']) {
     const html = await (await request.get(path)).text();
     const scripts = await upFrontScripts(request, html);
     expect(scripts.length).toBeGreaterThan(0);
     for (const script of scripts) {
       expect(script.text, `${script.source} in ${path}`).not.toContain(
         legalNotice.description.slice(0, 28),
+      );
+    }
+  }
+});
+
+test("the booking tool stays out of the contact page's up-front scripts, door URL included", async ({
+  request,
+}) => {
+  for (const path of [CONTACT_PAIR.en, CONTACT_PAIR.es, ...DOOR_URLS]) {
+    const html = await (await request.get(path)).text();
+    const scripts = await upFrontScripts(request, html);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const script of scripts) {
+      expect(script.source, `${script.source} in ${path}`).not.toMatch(
+        /contact-booking|booking-form|slot-picker|booking-load/,
       );
     }
   }
@@ -348,7 +369,13 @@ test('the chat panel, its copy and the system prompt stay out of the up-front sc
 test('the voice panel, its copy, the SDK and the session client stay out of the up-front scripts', async ({
   request,
 }) => {
-  for (const path of ['/', '/es', '/pricing', '/book', '/privacy']) {
+  for (const path of [
+    '/',
+    '/es',
+    '/pricing',
+    ...DOOR_URLS.slice(0, 1),
+    '/privacy',
+  ]) {
     const html = await (await request.get(path)).text();
     const scripts = await upFrontScripts(request, html);
     for (const script of scripts) {

@@ -1,25 +1,28 @@
 import type { VoiceCopy } from '@/content/types';
-import { showContactForm } from '@/lib/contact-door';
+import { openDoorOrUrl, showContactForm } from '@/lib/contact-door';
 import { contactDraftTarget } from '@/lib/contact-draft';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
-import { resolveNavigation } from '@/lib/navigate';
+import { navigateDoor, resolveNavigation } from '@/lib/navigate';
 import { parseNavigateInput } from '@/lib/navigate-client';
 import { SITE } from '@/lib/site';
 
 type NavigateResult = 'opened' | 'not_available' | 'invalid';
 
-// The tool the agent calls to open a page. Only registry pages and the known
-// home sections resolve, so a spoken request cannot go anywhere else.
+// The tool the agent calls to open a page. Only registry pages, the booking
+// door and the known home sections resolve, so a spoken request cannot go
+// anywhere else. On the contact page the booking door opens in place.
 export function navigateTool({
   locale,
   copy,
   push,
+  pathname,
   onOpened,
 }: {
   locale: Locale;
   copy: Pick<VoiceCopy, 'pages' | 'sections'>;
   push: (href: string) => void;
+  pathname: () => string;
   onOpened: (label: string) => void;
 }): (params: unknown) => Promise<NavigateResult> {
   return async (params) => {
@@ -31,7 +34,9 @@ export function navigateTool({
       SITE,
     );
     if (href === null) return 'not_available';
-    push(href);
+    const door = navigateDoor(parsed.page);
+    if (door === null || openDoorOrUrl(locale, pathname(), door) !== null)
+      push(href);
     onOpened(
       parsed.page === 'home' && parsed.section !== undefined
         ? copy.sections[parsed.section]

@@ -320,6 +320,30 @@ test('on the contact page the draft is not pushed: the form stays as it is', asy
   await expect(page.getByRole('button', { name: en.end })).toBeVisible();
 });
 
+test('navigate book opens the booking door: by URL elsewhere, in place on contact', async ({
+  page,
+}) => {
+  await openPanel(page, 'en');
+  await startCall(page, 'en');
+  expect(
+    await page.evaluate(() =>
+      window.__voiceFake?.callClientTool('navigate', { page: 'book' }),
+    ),
+  ).toBe('opened');
+  await expect(page).toHaveURL(/\/contact\?door=book$/);
+  await expectDoorOpen(page, 'book');
+  await openDoor(page, 'message');
+  const url = page.url();
+  expect(
+    await page.evaluate(() =>
+      window.__voiceFake?.callClientTool('navigate', { page: 'book' }),
+    ),
+  ).toBe('opened');
+  await expectDoorOpen(page, 'book');
+  expect(page.url()).toBe(url);
+  await expect(page.getByRole('button', { name: en.end })).toBeVisible();
+});
+
 test('refuses a page the call locale lacks and a URL, and stays on the page', async ({
   page,
 }) => {

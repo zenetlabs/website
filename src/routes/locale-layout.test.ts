@@ -36,10 +36,17 @@ describe('{-$locale} layout', () => {
     },
   );
 
-  it.each(['/book', '/es/reservar'])(
-    'serves %s once booking is published',
+  it.each(['/contact?door=book', '/es/contacto?door=book'])(
+    'serves the booking door %s while booking is published',
     async (path) => {
       expect(hasNotFound(await load(path))).toBe(false);
+    },
+  );
+
+  it.each(['/book', '/es/reservar'])(
+    'has no route for %s (the server answers 301 before the router)',
+    async (path) => {
+      expect(hasNotFound(await load(path))).toBe(true);
     },
   );
 

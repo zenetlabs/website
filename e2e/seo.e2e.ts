@@ -5,6 +5,8 @@ import { PATH_CASES } from '../test/redirect-cases';
 import { parseSitemap } from '../test/sitemap';
 import { test } from './fixtures';
 import {
+  BOOK_PAIR,
+  BOOKING_PUBLISHED,
   CLUSTERS,
   gotoHydrated,
   htmlLang,
@@ -172,6 +174,33 @@ test('404s send X-Robots-Tag noindex and 200 pages do not', async ({
   for (const path of PAGES) {
     const response = await request.get(path);
     expect(response.headers()['x-robots-tag'], path).toBeUndefined();
+  }
+});
+
+test('the booking door URLs keep one h1, no skipped heading level and the contact canonical', async ({
+  request,
+}) => {
+  test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+  for (const [path, canonical] of [
+    [BOOK_PAIR.en, '/contact'],
+    [BOOK_PAIR.es, '/es/contacto'],
+  ] as const) {
+    const html = await (await request.get(path)).text();
+    const levels = headingLevels(html);
+    expect(
+      levels.filter((level) => level === 1),
+      path,
+    ).toHaveLength(1);
+    expect(levels[0], path).toBe(1);
+    levels.forEach((level, index) => {
+      if (index > 0) {
+        expect(level, `heading order in ${path}`).toBeLessThanOrEqual(
+          (levels[index - 1] ?? 0) + 1,
+        );
+      }
+    });
+    const tags = tagsOf(html).filter((tag) => tag.rel === 'canonical');
+    expect(new URL(tags[0]?.href ?? '').pathname, path).toBe(canonical);
   }
 });
 

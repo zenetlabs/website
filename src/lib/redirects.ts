@@ -1,5 +1,10 @@
-import { splitLocale } from '@/lib/i18n';
-import { type PageId, pageForSlug, pagePath } from '@/lib/page-registry';
+import { type Locale, splitLocale } from '@/lib/i18n';
+import {
+  markdownPath,
+  type PageId,
+  pageForSlug,
+  pagePath,
+} from '@/lib/page-registry';
 
 export const SITE_HOST = 'zenetlabs.com';
 const PREVIEW_SUFFIX = '.zenetlabs.workers.dev';
@@ -21,6 +26,20 @@ const LEGACY_PAGES: ReadonlyMap<string, PageId> = new Map([
   ['/contact-us', 'contact'],
 ]);
 
+// The old booking page is the contact page's book door now (`?door=book` is
+// added by redirectTarget); its markdown twin is the contact page's.
+const BOOK_SLUGS: ReadonlySet<string> = new Set(['/book', '/reservar']);
+
+type Legacy = { path: string; door: boolean };
+
+function bookTarget(locale: Locale, slug: string): Legacy | null {
+  if (BOOK_SLUGS.has(slug))
+    return { path: pagePath(locale, 'contact'), door: true };
+  if (slug.endsWith('.md') && BOOK_SLUGS.has(slug.slice(0, -3)))
+    return { path: markdownPath(locale, 'contact'), door: false };
+  return null;
+}
+
 function collapseLeadingSlashes(pathname: string): string {
   return pathname.replace(/^\/{2,}/, '/');
 }
@@ -40,15 +59,17 @@ function stripTrailingSlash(pathname: string): string {
   return pathname;
 }
 
-export function mapLegacyPath(pathname: string): string {
+function mapLegacyPath(pathname: string): Legacy {
   const path = stripDefaultLocale(pathname);
   const { locale, rest } = splitLocale(path);
   const slug = `/${rest.replace(/^\/+|\/+$/g, '')}`;
+  const book = bookTarget(locale, slug);
+  if (book) return book;
   const [, first] = slug.split('/');
 
   const page =
     first === 'blog' ? 'home' : (LEGACY_PAGES.get(slug) ?? pageForSlug(slug));
-  return page ? pagePath(locale, page) : path;
+  return { path: page ? pagePath(locale, page) : path, door: false };
 }
 
 export function isLiveHost(hostname: string): boolean {
@@ -74,7 +95,8 @@ export function redirectTarget(url: URL): string | null {
   const hostChange =
     ALIAS_HOSTS.has(url.hostname) ||
     (url.hostname === SITE_HOST && url.protocol === 'http:');
-  const pathname = stripTrailingSlash(mapLegacyPath(url.pathname));
+  const legacy = mapLegacyPath(url.pathname);
+  const pathname = stripTrailingSlash(legacy.path);
   if (!hostChange && pathname === url.pathname) return null;
 
   const target = new URL(url);
@@ -84,5 +106,14 @@ export function redirectTarget(url: URL): string | null {
     target.port = '';
   }
   target.pathname = pathname;
+  if (legacy.door) target.searchParams.set('door', 'book');
   return target.href;
+}
+
+// A legacy booking link carries an emailed confirm token: only the visitor's
+// browser may keep that redirect, never a shared cache.
+export function redirectCacheControl(url: URL): string {
+  return url.searchParams.has('confirm')
+    ? 'private, max-age=3600'
+    : 'max-age=3600';
 }

@@ -1,7 +1,7 @@
 import { DEFAULT_ZONE } from '@/content/booking-rules';
 import { legalEntity } from '@/lib/content';
 import type { Locale } from '@/lib/i18n';
-import { pagePath } from '@/lib/page-registry';
+import { BOOK_DOOR, bookingHref, navHref } from '@/lib/nav';
 import { PUBLIC_EMAIL } from '@/lib/site';
 import { formatSlotLabel, formatSlotTime } from '@/lib/slot-format';
 import { FROM } from '@/server/lead-emails';
@@ -95,8 +95,10 @@ const CANCELLED: Record<
   },
 };
 
+// The contact page's booking door. The confirm link keeps `confirm` first,
+// in the `?confirm=` shape older links had.
 export function bookUrl(origin: string, locale: Locale): string {
-  return `${origin}${pagePath(locale, 'book')}`;
+  return `${origin}${bookingHref(locale)}`;
 }
 
 export function confirmUrl(
@@ -104,7 +106,8 @@ export function confirmUrl(
   locale: Locale,
   token: string,
 ): string {
-  return `${bookUrl(origin, locale)}?confirm=${token}`;
+  const [path, query] = navHref(locale, BOOK_DOOR).split('?');
+  return `${origin}${path}?confirm=${token}&${query}`;
 }
 
 function render(

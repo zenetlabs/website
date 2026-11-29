@@ -24,7 +24,6 @@ export const PAGE_IDS = [
   'pricing',
   'calculator',
   'about',
-  'book',
   'privacy',
   'cookies',
   'legalNotice',
@@ -82,10 +81,10 @@ export const PAGES: Record<
 > &
   Record<ServicePageId, ServicePageEntry> &
   Record<LandingPageId, LandingPageEntry> = {
-  home: { slugs: { en: '/', es: '/' }, lastmod: '2026-11-24' },
+  home: { slugs: { en: '/', es: '/' }, lastmod: '2026-11-29' },
   services: {
     slugs: { en: '/services', es: '/servicios' },
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   diagnostic: {
     slugs: {
@@ -95,7 +94,7 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'diagnostic',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   automation: {
     slugs: {
@@ -105,7 +104,7 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   integrations: {
     slugs: {
@@ -115,14 +114,14 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   agents: {
     slugs: { en: '/services/ai-agents', es: '/servicios/agentes-de-ia' },
     kind: 'service',
     parent: 'services',
     service: 'agent',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   software: {
     slugs: {
@@ -132,7 +131,7 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'web',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   training: {
     slugs: {
@@ -142,7 +141,7 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'training',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   maintenance: {
     slugs: {
@@ -152,57 +151,57 @@ export const PAGES: Record<
     kind: 'service',
     parent: 'services',
     service: 'maintenance',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   holdedPrestashop: {
     slugs: { es: '/servicios/integraciones/holded-prestashop' },
     route: '/services/integrations/holded-prestashop',
     parent: 'integrations',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   holdedWoocommerce: {
     slugs: { es: '/servicios/integraciones/holded-woocommerce' },
     route: '/services/integrations/holded-woocommerce',
     parent: 'integrations',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   holdedHubspot: {
     slugs: { es: '/servicios/integraciones/holded-hubspot' },
     route: '/services/integrations/holded-hubspot',
     parent: 'integrations',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   verifactu: {
     slugs: { es: '/verifactu-integracion' },
     route: '/verifactu',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   travelAgencies: {
     slugs: { es: '/sectores/agencias-de-viaje' },
     route: '/industries/travel-agencies',
     service: 'integration',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   viatsyCase: {
     slugs: { en: '/case-studies/viatsy', es: '/casos/viatsy' },
     parent: 'cases',
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   cases: {
     slugs: { en: '/case-studies', es: '/casos' },
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   contact: {
     slugs: { en: '/contact', es: '/contacto' },
-    lastmod: '2026-11-28',
+    lastmod: '2026-11-29',
   },
   pricing: {
     slugs: { en: '/pricing', es: '/precios' },
-    lastmod: '2026-11-25',
+    lastmod: '2026-11-29',
   },
   calculator: {
     slugs: { en: '/pricing/calculator', es: '/precios/calculadora' },
@@ -212,12 +211,7 @@ export const PAGES: Record<
   },
   about: {
     slugs: { en: '/about', es: '/sobre-nosotros' },
-    lastmod: '2026-11-25',
-  },
-  book: {
-    slugs: { en: '/book', es: '/reservar' },
-    flag: 'booking',
-    lastmod: '2026-11-24',
+    lastmod: '2026-11-29',
   },
   privacy: {
     slugs: { en: '/privacy', es: '/privacidad' },
@@ -313,12 +307,17 @@ export function markdownPath(locale: Locale, page: PageId): string {
   return `${path === '/' ? '/index' : path}.md`;
 }
 
-// The booking page reads only ?tz; anything else in its query (an emailed
-// confirm token above all) stays behind when the visitor switches language.
+// An emailed confirm token (`confirm`, then `outcome`) on the contact page's
+// book door stays behind when the visitor switches language; the rest of the
+// query (the door, a picked time, the zone, a drafted message) carries over.
 function searchFor(page: PageId, search: string): string {
-  if (page !== 'book') return search;
-  const tz = new URLSearchParams(search).get('tz');
-  return tz === null ? '' : `?${new URLSearchParams({ tz })}`;
+  if (page !== 'contact') return search;
+  const params = new URLSearchParams(search);
+  if (!params.has('confirm') && !params.has('outcome')) return search;
+  params.delete('confirm');
+  params.delete('outcome');
+  const rest = params.toString();
+  return rest === '' ? '' : `?${rest}`;
 }
 
 export function switchHref(

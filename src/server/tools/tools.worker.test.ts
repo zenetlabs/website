@@ -171,7 +171,7 @@ describe('get_faq', () => {
     expect(found.items.length).toBeLessThanOrEqual(3);
     expect(found.contact).toMatchObject({
       email: 'hello@zenetlabs.com',
-      bookUrl: 'https://zenetlabs.com/book',
+      bookUrl: 'https://zenetlabs.com/contact?door=book',
     });
     const es = await call('get_faq', { query: 'Verifactu', locale: 'es' });
     if (!es.ok) throw new Error('expected result');
@@ -270,9 +270,14 @@ describe('get_page', () => {
     });
   });
 
-  it('is not available for book, a page missing in the locale, or a dark page', async () => {
+  it("refuses book as input: it is the contact page's door, not a page", async () => {
+    expect(
+      await call('get_page', { page: 'book', locale: 'en' }),
+    ).toMatchObject({ ok: false, issues: [{ path: 'page' }] });
+  });
+
+  it('is not available for a page missing in the locale, or a dark page', async () => {
     for (const [page, locale] of [
-      ['book', 'en'],
       ['legalNotice', 'en'],
       ['verifactu', 'en'],
       ['calculator', 'en'],

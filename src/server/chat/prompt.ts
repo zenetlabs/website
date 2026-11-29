@@ -265,7 +265,7 @@ const cache = new Map<string, Promise<string>>();
 
 export function featuresOf(site: SiteFlags): Features {
   return {
-    booking: isPublished('book', site),
+    booking: site.booking.published,
     estimate: isPublished('calculator', site),
   };
 }

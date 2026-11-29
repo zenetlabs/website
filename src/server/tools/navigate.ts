@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import { locales } from '@/lib/i18n';
-import { NAVIGATE_SECTIONS } from '@/lib/navigate';
-import { PAGE_IDS } from '@/lib/page-registry';
+import { NAVIGATE_SECTIONS, NAVIGATE_TARGETS } from '@/lib/navigate';
 import { defineClientTool } from '@/server/tools/types';
 
 export const navigateInput = z.object({
-  page: z.enum(PAGE_IDS).describe('Id of the page to open.'),
+  page: z.enum(NAVIGATE_TARGETS).describe('Id of the page to open.'),
   section: z
     .enum(NAVIGATE_SECTIONS)
     .optional()

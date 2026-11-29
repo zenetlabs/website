@@ -15,6 +15,7 @@ import { chatCopy as en } from '@/content/en/chat';
 import { chatCopy as es } from '@/content/es/chat';
 import type { ChatEvent, ChatFailure } from '@/lib/chat-events';
 import { resetChat } from '@/lib/chat-store';
+import { contactDoorAsk } from '@/lib/contact-door';
 
 const postChat = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
@@ -661,8 +662,8 @@ describe('sending', () => {
       name: /Monday 11 January, 9:(00|30) am/,
     });
     expect(chips.map((chip) => chip.getAttribute('href'))).toEqual([
-      `/book?slot=${monday9}`,
-      `/book?slot=${monday930}`,
+      `/contact?door=book&slot=${monday9}`,
+      `/contact?door=book&slot=${monday930}`,
     ]);
     expect(chips.map((chip) => chip.textContent)).toEqual([
       '9:00 am',
@@ -676,7 +677,7 @@ describe('sending', () => {
     expect(screen.getByText(/Times in Madrid/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: en.slots.seeAll })).toHaveAttribute(
       'href',
-      '/book',
+      '/contact?door=book',
     );
     const second = chips[1];
     if (!second) throw new Error('no second chip');
@@ -789,7 +790,7 @@ describe('when the assistant cannot answer', () => {
       expect(alert).toHaveTextContent(en.fallback.title);
       expect(
         within(alert).getByRole('link', { name: en.fallback.book }),
-      ).toHaveAttribute('href', '/book');
+      ).toHaveAttribute('href', '/contact?door=book');
       // The contact link carries what the visitor asked, so it is not lost.
       expect(
         within(alert).getByRole('link', { name: en.fallback.form }),
@@ -869,6 +870,80 @@ describe('page chips', () => {
     const chip = await screen.findByRole('link', { name: 'Open: FAQ' });
     fireEvent.click(chip, { ctrlKey: true });
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('the booking door', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  async function offered() {
+    postChat.mockResolvedValue(
+      ok(
+        { t: 'navigate', page: 'book', href: '/contact?door=book' },
+        { t: 'done', remaining: 19 },
+      ),
+    );
+    const view = open();
+    const { user } = await ask('book a call');
+    await user.keyboard('{Enter}');
+    const chip = await screen.findByRole('link', {
+      name: `Open: ${en.pages.book}`,
+    });
+    return { ...view, chip };
+  }
+
+  it('navigates to the door from another page', async () => {
+    window.history.pushState({}, '', '/pricing');
+    const { chip, onClose } = await offered();
+    expect(chip).toHaveAttribute('href', '/contact?door=book');
+    const before = contactDoorAsk().count;
+    fireEvent.click(chip);
+    expect(push).toHaveBeenCalledWith('/contact?door=book');
+    expect(onClose).toHaveBeenCalled();
+    expect(contactDoorAsk().count).toBe(before);
+  });
+
+  it('opens the door in place on the contact page, with no navigation', async () => {
+    window.history.pushState({}, '', '/contact');
+    const { chip, onClose } = await offered();
+    const before = contactDoorAsk().count;
+    fireEvent.click(chip);
+    expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'book' });
+    expect(push).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('leaves a modified click to the browser on the contact page', async () => {
+    window.history.pushState({}, '', '/contact');
+    const { chip } = await offered();
+    const before = contactDoorAsk().count;
+    expect(fireEvent.click(chip, { metaKey: true })).toBe(true);
+    expect(contactDoorAsk().count).toBe(before);
+  });
+
+  it('opens the door in place from "See all times" on the contact page', async () => {
+    window.history.pushState({}, '', '/contact');
+    postChat.mockResolvedValue(
+      ok(
+        {
+          t: 'slots',
+          zone: 'Europe/Madrid',
+          starts: [Date.UTC(2027, 0, 11, 8)],
+        },
+        { t: 'done', remaining: 19 },
+      ),
+    );
+    const { onClose } = open();
+    const { user } = await ask('times?');
+    await user.keyboard('{Enter}');
+    const all = await screen.findByRole('link', { name: en.slots.seeAll });
+    const before = contactDoorAsk().count;
+    fireEvent.click(all);
+    expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'book' });
+    expect(push).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });
 

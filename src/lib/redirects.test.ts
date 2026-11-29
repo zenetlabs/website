@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { locales } from '@/lib/i18n';
 import { hasLocale, PAGE_IDS, pagePath, slugForms } from '@/lib/page-registry';
-import { redirectTarget } from '@/lib/redirects';
+import { redirectCacheControl, redirectTarget } from '@/lib/redirects';
 import { PATH_CASES } from '../../test/redirect-cases';
 
 const ALIAS_HOSTS = [
@@ -232,6 +232,103 @@ describe('redirectTarget on other hosts', () => {
     );
     expect(redirectTarget(new URL(`${origin}/en/cookies-policy`))).toBe(
       `${origin}/cookies`,
+    );
+  });
+});
+
+describe('redirectTarget for the old booking page', () => {
+  const QUERY = '?slot=1794211200000&tz=Asia%2FTokyo&utm_source=x&gclid=y';
+  const PATHS = [
+    ['/book', '/contact'],
+    ['/book/', '/contact'],
+    ['/en/book', '/contact'],
+    ['/reservar', '/contact'],
+    ['/en/reservar', '/contact'],
+    ['/es/book', '/es/contacto'],
+    ['/es/reservar', '/es/contacto'],
+    ['/es/reservar/', '/es/contacto'],
+  ] as const;
+
+  it.each(PATHS)('sends %s to the book door of %s', (from, to) => {
+    expect(redirectTarget(new URL(`${SITE}${from}`))).toBe(
+      `${SITE}${to}?door=book`,
+    );
+  });
+
+  it.each(PATHS)('keeps the query of %s in its order', (from, to) => {
+    expect(redirectTarget(new URL(`${SITE}${from}${QUERY}`))).toBe(
+      `${SITE}${to}${QUERY}&door=book`,
+    );
+  });
+
+  it('forwards an emailed confirm link with its outcome', () => {
+    const token = `00000000-0000-4000-8000-000000000000.${'b'.repeat(11)}`;
+    expect(
+      redirectTarget(new URL(`${SITE}/book?confirm=${token}&outcome=taken`)),
+    ).toBe(`${SITE}/contact?confirm=${token}&outcome=taken&door=book`);
+  });
+
+  it('lands an alias host over http in one hop', () => {
+    expect(
+      redirectTarget(
+        new URL('http://www.zenettech.com/es/reservar?confirm=abc.def'),
+      ),
+    ).toBe(`${SITE}/es/contacto?confirm=abc.def&door=book`);
+  });
+
+  it('writes a raw zone the way the router reads it', () => {
+    expect(redirectTarget(new URL(`${SITE}/book?tz=Asia/Tokyo`))).toBe(
+      `${SITE}/contact?tz=Asia%2FTokyo&door=book`,
+    );
+  });
+
+  it.each([
+    ['/book.md', '/contact.md'],
+    ['/en/book.md', '/contact.md'],
+    ['/es/reservar.md', '/es/contacto.md'],
+    ['/es/book.md', '/es/contacto.md'],
+  ])('sends the markdown twin %s to %s, with no door', (from, to) => {
+    expect(redirectTarget(new URL(`${SITE}${from}`))).toBe(`${SITE}${to}`);
+  });
+
+  it.each([
+    '/contact?door=book',
+    '/es/contacto?door=book&slot=1794211200000',
+    '/contact?confirm=abc.def&door=book',
+  ])('leaves the book door %s alone', (path) => {
+    expect(redirectTarget(new URL(`${SITE}${path}`))).toBeNull();
+  });
+
+  it('every booking target is final', () => {
+    for (const origin of [
+      SITE,
+      'http://zenetlabs.com',
+      'https://zenettech.com',
+    ]) {
+      for (const [from] of PATHS) {
+        const target = redirectTarget(new URL(`${origin}${from}${QUERY}`));
+        expect(target).not.toBeNull();
+        if (target !== null) expect(redirectTarget(new URL(target))).toBeNull();
+      }
+    }
+  });
+});
+
+describe('redirectCacheControl', () => {
+  it('keeps a redirect that carries a confirm token out of shared caches', () => {
+    expect(
+      redirectCacheControl(
+        new URL('https://zenetlabs.com/book?confirm=abc.def&outcome=booked'),
+      ),
+    ).toBe('private, max-age=3600');
+  });
+
+  it('lets any other redirect be cached for an hour', () => {
+    expect(
+      redirectCacheControl(new URL('https://zenetlabs.com/book?tz=UTC')),
+    ).toBe('max-age=3600');
+    expect(redirectCacheControl(new URL('https://www.zenetlabs.com/'))).toBe(
+      'max-age=3600',
     );
   });
 });

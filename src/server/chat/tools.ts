@@ -3,8 +3,12 @@ import { z } from 'zod';
 import type { Proposal } from '@/lib/chat-events';
 import type { Locale } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
-import { type NavigateSection, resolveNavigation } from '@/lib/navigate';
-import type { PageId, SiteFlags } from '@/lib/page-registry';
+import {
+  type NavigateSection,
+  type NavigateTarget,
+  resolveNavigation,
+} from '@/lib/navigate';
+import type { SiteFlags } from '@/lib/page-registry';
 import { formatSlotLabel, zonedDay } from '@/lib/slot-format';
 import { type Interval, zonedIso } from '@/lib/slots';
 import { bookingInputSchema } from '@/server/booking-schema';
@@ -30,7 +34,7 @@ const CHAT_BOOK_DESCRIPTION: Record<Locale, string> = {
 };
 
 export type NavigateEvent = {
-  page: PageId;
+  page: NavigateTarget;
   section?: NavigateSection;
   href: string;
 };

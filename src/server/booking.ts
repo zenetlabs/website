@@ -2,7 +2,6 @@ import { BOOKING_RULES } from '@/content/booking-rules';
 import type { BookAvailability } from '@/lib/booking-calendar';
 import type { Surface } from '@/lib/booking-surfaces';
 import type { Attribution } from '@/lib/lead-schema';
-import { isPublished } from '@/lib/page-registry';
 import { zonedDay } from '@/lib/slot-format';
 import { canonicalZone, type Interval, type Slot } from '@/lib/slots';
 import { DAY_MS, noop, startOfUtcDay, utcDay } from '@/lib/time';
@@ -109,7 +108,7 @@ export async function targetOf(
   { deps, isTest }: Pick<BookingScope, 'deps' | 'isTest'>,
   requirePublished = true,
 ): Promise<TargetResult> {
-  if (requirePublished && !isPublished('book', deps.site)) {
+  if (requirePublished && !deps.site.booking.published) {
     return { ok: false, reason: 'not_configured' };
   }
   const credentials = await parseCalendarSecret(await deps.calendarSecret());
@@ -267,7 +266,7 @@ export async function availability(
   };
 }
 
-// What the /book render and the refresh endpoint show: the slots, or the
+// What the booking door render and the refresh endpoint show: the slots, or the
 // contact form. A slow or broken calendar must never become an error page.
 export async function pageSlots(
   scope: BookingScope,

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { contactDoorAsk } from '@/lib/contact-door';
 import { locales } from '@/lib/i18n';
 import { isRecord } from '@/lib/is-record';
-import { NAVIGATE_SECTIONS } from '@/lib/navigate';
+import { NAVIGATE_SECTIONS, NAVIGATE_TARGETS } from '@/lib/navigate';
 import { parseNavigateInput, runNavigate } from '@/lib/navigate-client';
-import { PAGE_IDS } from '@/lib/page-registry';
 
 function deps(pathname: string) {
   const assign = vi.fn();
@@ -122,18 +122,59 @@ describe('runNavigate', () => {
     expect(run.tasks).toHaveLength(0);
   });
 
-  it('offers the booking page now that it is published', () => {
+  it('offers the booking door while booking is published', () => {
     const run = deps('/');
     expect(runNavigate({ page: 'book' }, run.value)).toEqual({
       ok: true,
-      result: { url: '/book' },
+      result: { url: '/contact?door=book' },
+    });
+    run.tasks[0]?.();
+    expect(run.assign).toHaveBeenCalledExactlyOnceWith('/contact?door=book');
+    const es = deps('/es/precios');
+    expect(runNavigate({ page: 'book' }, es.value)).toMatchObject({
+      result: { url: '/es/contacto?door=book' },
+    });
+  });
+
+  it('opens the booking door in place on the contact page', () => {
+    for (const path of ['/contact', '/es/contacto']) {
+      const run = deps(path);
+      const before = contactDoorAsk().count;
+      expect(runNavigate({ page: 'book' }, run.value)).toEqual({
+        ok: true,
+        result: {
+          url:
+            path === '/contact'
+              ? '/contact?door=book'
+              : '/es/contacto?door=book',
+          current: true,
+        },
+      });
+      expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'book' });
+      expect(run.tasks).toHaveLength(0);
+    }
+  });
+
+  it('opens the message door in place for the contact page while on it', () => {
+    const run = deps('/contact');
+    const before = contactDoorAsk().count;
+    expect(runNavigate({ page: 'contact' }, run.value)).toEqual({
+      ok: true,
+      result: { url: '/contact', current: true },
+    });
+    expect(contactDoorAsk()).toEqual({ count: before + 1, door: 'message' });
+    expect(run.tasks).toHaveLength(0);
+    const away = deps('/pricing');
+    expect(runNavigate({ page: 'contact' }, away.value)).toEqual({
+      ok: true,
+      result: { url: '/contact' },
     });
   });
 
   it('only ever produces same-origin paths', () => {
     for (const locale of locales) {
       const pathname = locale === 'en' ? '/x' : '/es/x';
-      for (const page of PAGE_IDS) {
+      for (const page of NAVIGATE_TARGETS) {
         for (const section of [undefined, ...NAVIGATE_SECTIONS]) {
           const envelope = runNavigate({ page, section }, deps(pathname).value);
           if (!envelope.ok) continue;

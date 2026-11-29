@@ -18,7 +18,6 @@ import {
 import { prefetchChat } from '@/lib/chat-prefetch';
 import { type Locale, useLocale, useMessages } from '@/lib/i18n';
 import { contactWithMessage, navHref } from '@/lib/nav';
-import { isPublished } from '@/lib/page-registry';
 import { PUBLIC_EMAIL, SITE } from '@/lib/site';
 import { track } from '@/lib/track';
 
@@ -91,7 +90,7 @@ function Panel({
     <ChatPanel
       locale={locale}
       copy={copy}
-      booking={isPublished('book', SITE)}
+      booking={SITE.booking.published}
       initialMessage={request?.message ?? null}
       from={request?.from ?? null}
       onClose={onClose}

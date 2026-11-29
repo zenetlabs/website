@@ -194,6 +194,7 @@ export async function startCall(deps: StartDeps): Promise<void> {
           locale: deps.locale,
           copy: deps.copy,
           push: deps.push,
+          pathname: deps.pathname ?? (() => location.pathname),
           onOpened: (label) =>
             emit({ t: 'notice', notice: { kind: 'opened', label } }),
         }),

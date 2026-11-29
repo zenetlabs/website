@@ -21,12 +21,14 @@ GA4 events (`src/lib/track.ts`, typed, no free-text params):
 | `pricing_view` | none | once per pricing page load, when GA starts |
 | `generate_lead` | `method`: `form`, `chat`, `voice`, `calculator`, `booking`, `webmcp` | the contact form after a successful submit (`form`; `calculator` when it was sent from the price calculator page), and the page behind the emailed booking link once it shows the booked call after the Confirm post (once per booking: the `outcome=booked` hint is dropped from the address), with the channel the request came from (`booking` for `/book`, `chat`, `webmcp`, `voice`) |
 | `calculator_complete` | `project_type`: `automation`, `agent`, `web` | the price calculator, when the form is submitted with JavaScript. Not on a direct visit to a result link |
-| `book_request` | none | a booking request was held and its confirm link emailed: the `/book` form, the chat card, the WebMCP dialog and a voice call |
+| `book_request` | none | a booking request was held and its confirm link emailed: the booking door's form (`/contact?door=book`), the chat card, the WebMCP dialog and a voice call |
 | `book_meeting` | none | the page behind the emailed link, once, when the booking is confirmed (every channel). Failed confirms (`taken`, `failed`, `unknown`) do not count; D1 stays the source of truth |
 | `chat_open` | `entry`: `launcher`, `desk`, `close` | every open: the floating launcher, the hero desk on home or on contact (a chip or the composer), or the chips or composer in a desk close |
 | `chat_message` | none | the chat panel, once the server accepted a visitor message (never its text; a failed bot check or a refused turn is not counted) |
 | `challenge_error` | `challenge`: `chat`, `voice`, `lead`, `book-page`, `book-chat`, `book-webmcp`; `code`: Turnstile's client error code (1 to 6 digits), `unsupported`, `other`, or, from the chat and voice panels' hook only, `not_loaded` (the widget never loaded in 20 s), `timeout` (30 s working alone) and `limit` (180 s) | the Turnstile widget, on every error callback of every surface (Turnstile may call it again on each retry), plus the hook's own timeouts, so nothing counts twice |
 | `voice_call_start` | none | the voice panel, each time a call connects |
+
+The booking funnel is `cta_click` (`contact_book`, `contact_door_book`, the CTAs), then `book_request`, then `book_meeting`. Since the booking page became the contact page's book door (2026-11-29), booking page views report `page_location` `/contact` (`/es/contacto`): `door`, `slot`, `confirm` and `outcome` are not `utm_*`, so they never reach GA4. There is no `/book` page path to filter on.
 
 Lead attribution: with **attribution** consent the first landing page, referrer and campaign tags are kept in `localStorage` for 90 days and sent with each lead instead of the current page load. Without it a lead carries only the page load it was sent from. The request shape and the server do not change.
 

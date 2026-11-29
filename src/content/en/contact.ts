@@ -11,13 +11,19 @@ export const contactPage = {
   title: { before: 'Talk ', emphasis: 'to us', after: '' },
   lead: "Pick how you'd like to reach us, and we'll reply within a working day.",
   doors: {
-    book: { title: 'Book a call', text: 'Pick a time that suits you.' },
+    book: {
+      title: 'Book a call',
+      short: 'Book a call',
+      text: 'Pick a time that suits you.',
+    },
     message: {
       title: 'Send a message',
+      short: 'Message',
       text: 'A person on our team replies.',
     },
     ai: {
       title: 'Talk to the AI',
+      short: 'Ask the AI',
       text: "Ask now. It's an AI, not a person.",
     },
   },

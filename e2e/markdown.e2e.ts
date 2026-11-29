@@ -422,11 +422,26 @@ test('the contact markdown lists the ways to reach us', async ({ request }) => {
       '[hello@zenetlabs.com](mailto:hello@zenetlabs.com)',
     );
     expect(body, path).toMatch(/^## .*\n\n.+/m);
-    expect(/\]\([^)]*\/(book|reservar)\)/.test(body), path).toBe(
-      BOOKING_PUBLISHED,
-    );
+    expect(
+      /\]\([^)]*\/(contact|es\/contacto)\?door=book\)/.test(body),
+      path,
+    ).toBe(BOOKING_PUBLISHED);
+    expect(/\/(book|reservar)\b/.test(body), path).toBe(false);
     expect(body, path).toContain('### ');
     expect(body, path).not.toContain('](#door-');
+  }
+});
+
+test('the old booking page markdown answers 301 to the contact markdown', async ({
+  request,
+}) => {
+  for (const [from, to] of [
+    ['/book.md', '/contact.md'],
+    ['/es/reservar.md', '/es/contacto.md'],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status(), from).toBe(301);
+    expect(new URL(response.headers().location ?? '').pathname).toBe(to);
   }
 });
 

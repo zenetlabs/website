@@ -167,7 +167,7 @@ describe('pressing Confirm', () => {
     await Promise.allSettled(background);
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe(
-      `${ORIGIN}/es/reservar?confirm=${token}&outcome=booked`,
+      `${ORIGIN}/es/contacto?confirm=${token}&door=book&outcome=booked`,
     );
     expect(response.headers.get('referrer-policy')).toBe('same-origin');
     expect(await status()).toMatchObject({ status: 'confirmed' });
@@ -179,7 +179,7 @@ describe('pressing Confirm', () => {
     world.freebusyStatus = 503;
     const unavailable = await postConfirm(form(`token=${token}`), deps());
     expect(unavailable.headers.get('location')).toBe(
-      `${ORIGIN}/book?confirm=${token}&outcome=unavailable`,
+      `${ORIGIN}/contact?confirm=${token}&door=book&outcome=unavailable`,
     );
     world.freebusyStatus = 200;
     world.busy.set('main-calendar', [{ start: SLOT, end: SLOT + 1_800_000 }]);
@@ -188,7 +188,7 @@ describe('pressing Confirm', () => {
       deps(NOW + 120_000),
     );
     expect(taken.headers.get('location')).toBe(
-      `${ORIGIN}/book?confirm=${token}&outcome=taken`,
+      `${ORIGIN}/contact?confirm=${token}&door=book&outcome=taken`,
     );
   });
 

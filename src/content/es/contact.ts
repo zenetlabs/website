@@ -13,14 +13,17 @@ export const contactPage = {
   doors: {
     book: {
       title: 'Reservar una llamada',
+      short: 'Reservar',
       text: 'Elige la hora que te venga bien.',
     },
     message: {
       title: 'Enviar un mensaje',
+      short: 'Mensaje',
       text: 'Te responde una persona de nuestro equipo.',
     },
     ai: {
       title: 'Hablar con la IA',
+      short: 'Chat con IA',
       text: 'Pregunta ahora. Es una IA, no una persona.',
     },
   },

@@ -7,7 +7,11 @@ import {
   markdownTarget,
   renderMarkdown,
 } from '@/lib/markdown-response';
-import { isOwnedHost, redirectTarget } from '@/lib/redirects';
+import {
+  isOwnedHost,
+  redirectCacheControl,
+  redirectTarget,
+} from '@/lib/redirects';
 import { withSecurityHeaders } from '@/lib/security-headers';
 
 type Handled = Parameters<typeof handler.fetch>;
@@ -24,7 +28,10 @@ async function respond(
   if (target) {
     return new Response(null, {
       status: 301,
-      headers: { Location: target, 'Cache-Control': 'max-age=3600' },
+      headers: {
+        Location: target,
+        'Cache-Control': redirectCacheControl(url),
+      },
     });
   }
   if (isInternalPath(url.pathname)) {

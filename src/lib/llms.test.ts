@@ -16,6 +16,7 @@ import { CONTENT, legalEntity } from '@/lib/content';
 import { type Locale, locales, messages } from '@/lib/i18n';
 import { buildLlmsFull, buildLlmsTxt, llmsResponse } from '@/lib/llms';
 import { formatPrice, formatPriceSummary } from '@/lib/money';
+import { bookingHref } from '@/lib/nav';
 import {
   HOLDED_PAGE_IDS,
   hasLocale,
@@ -166,7 +167,7 @@ describe.each(locales)('LLMS_TXT %s', (locale) => {
 
   it('links the service pages first among the commercial pages', () => {
     const pages = hrefs(section(text, headings.pages));
-    expect(pages).toHaveLength(locale === 'en' ? 17 : 23);
+    expect(pages).toHaveLength(locale === 'en' ? 16 : 22);
     expect(pages.slice(1, 9)).toEqual([
       markdownUrl(locale, 'services'),
       ...SERVICE_PAGE_IDS.map((page) => markdownUrl(locale, page)),
@@ -556,7 +557,7 @@ describe.each(locales)('while the calculator is unpublished (%s)', (locale) => {
   });
 });
 
-describe.each(locales)('the booking page in the llms files (%s)', (locale) => {
+describe.each(locales)('the booking door in the llms files (%s)', (locale) => {
   const PUBLISHED = {
     calculator: { published: false },
     booking: { published: true },
@@ -566,28 +567,25 @@ describe.each(locales)('the booking page in the llms files (%s)', (locale) => {
     booking: { published: false },
   };
   const { book } = SERVICE_BODIES[locale];
+  const door = `https://zenetlabs.com${bookingHref(locale)}`;
 
   it('is absent while unpublished', async () => {
     for (const text of [
       await buildLlmsTxt(locale, undefined, UNPUBLISHED),
       await buildLlmsFull(locale, undefined, UNPUBLISHED),
     ]) {
-      expect(text).not.toContain(pageUrl(locale, 'book'));
-      expect(text).not.toContain(markdownUrl(locale, 'book'));
+      expect(text).not.toContain('door=book');
       expect(text).not.toContain(book.llms);
     }
   });
 
-  it('adds one contact line and one page entry once published', async () => {
+  it('adds one contact line to the door once published, and no page', async () => {
     const full = await buildLlmsFull(locale, undefined, PUBLISHED);
     const index = await buildLlmsTxt(locale, undefined, PUBLISHED);
-    expect(full).toContain(
-      `- [${book.llms}](${pageUrl(locale, 'book')}): ${book.lead}`,
-    );
-    expect(full.split(`](${pageUrl(locale, 'book')})`).length - 1).toBe(1);
-    expect(full).toContain(
-      `- [${book.meta.metaTitle}](${markdownUrl(locale, 'book')}): ${book.meta.description}`,
-    );
-    expect(index).toContain(markdownUrl(locale, 'book'));
+    expect(full).toContain(`- [${book.llms}](${door}): ${book.lead}`);
+    expect(full.split(`](${door})`).length - 1).toBe(1);
+    for (const text of [full, index]) {
+      expect(text).not.toMatch(/\/book\b|\/reservar\b/);
+    }
   });
 });

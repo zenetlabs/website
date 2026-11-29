@@ -6,11 +6,13 @@ import { curatedZone, zoneLabel } from '@/lib/zone-label';
 export function ZoneSelect({
   zone,
   action,
+  hidden,
   copy,
   onChange,
 }: {
   zone: string;
   action: string;
+  hidden: Readonly<Record<string, string>>;
   copy: BookPageContent['zone'];
   onChange: (zone: string) => void;
 }) {
@@ -24,6 +26,9 @@ export function ZoneSelect({
       action={action}
       className="flex flex-wrap items-end gap-3"
     >
+      {Object.entries(hidden).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <Field label={copy.label}>
         {(id) => (
           <select

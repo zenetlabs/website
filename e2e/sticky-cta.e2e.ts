@@ -194,26 +194,41 @@ test.describe('the assistant launcher', () => {
     });
   }
 
-  for (const path of ['/book', '/es/reservar']) {
+  for (const path of ['/contact?door=book', '/es/contacto?door=book']) {
     test(`is absent on ${path} (open)`, async ({ page }) => {
       test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
       await gotoHydrated(page, path);
-      await expect(page.locator('main section[data-booking]')).toHaveCount(1);
+      await expect(
+        page.locator('main [data-door-panel][data-open] [data-booking="open"]'),
+      ).toHaveCount(1);
       await expect(page.locator(LAUNCHER)).toHaveCount(1);
       await expect(page.locator(LAUNCHER)).toBeHidden();
     });
 
     test(`is absent on ${path} (confirm)`, async ({ page }) => {
       test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+      const [pathname] = path.split('?');
       await gotoHydrated(
         page,
-        `${path}?confirm=${crypto.randomUUID()}.${'A'.repeat(43)}`,
+        `${pathname}?confirm=${crypto.randomUUID()}.${'A'.repeat(43)}&door=book`,
       );
-      await expect(
-        page.locator('main section[data-booking="confirm"]'),
-      ).toHaveCount(1);
+      await expect(page.locator('main [data-booking="confirm"]')).toHaveCount(
+        1,
+      );
       await expect(page.locator(LAUNCHER)).toHaveCount(1);
       await expect(page.locator(LAUNCHER)).toBeHidden();
     });
   }
+
+  test('follows the doors on /contact: hidden with the book door, back with the message door', async ({
+    page,
+  }) => {
+    test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+    await gotoHydrated(page, '/contact');
+    await expect(page.locator(LAUNCHER)).toBeVisible();
+    await page.locator('#door-book-tab').click();
+    await expect(page.locator(LAUNCHER)).toBeHidden();
+    await page.locator('#door-message-tab').click();
+    await expect(page.locator(LAUNCHER)).toBeVisible();
+  });
 });

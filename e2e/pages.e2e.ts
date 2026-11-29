@@ -243,7 +243,9 @@ test.describe('the contact page', () => {
       );
       await expectDoorOpen(page, 'message');
       if (BOOKING_PUBLISHED) {
-        await expect(page.locator('#door-book .contact-book')).toHaveCount(1);
+        await expect(
+          page.locator('#door-book [data-booking="waiting"]'),
+        ).toHaveCount(1);
       }
       await expect(page.locator('#door-ai [data-contact-desk]')).toHaveCount(
         ASSISTANT_PUBLISHED ? 1 : 0,
@@ -255,6 +257,21 @@ test.describe('the contact page', () => {
       await expect(page.locator('#next .rail > li').nth(1)).toHaveAttribute(
         'data-stub',
         '',
+      );
+    });
+
+    test(`${path}?door=book opens the booking tool, with the message form behind it`, async ({
+      page,
+    }) => {
+      test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
+      await gotoHydrated(page, `${path}?door=book&message=Hello%20there`);
+      await expectDoorOpen(page, 'book');
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(
+        page.locator('#door-book [data-booking="open"]'),
+      ).toBeVisible();
+      await expect(page.locator('#door-message textarea').first()).toHaveValue(
+        'Hello there',
       );
     });
 

@@ -110,7 +110,14 @@ export const VOICE_PUBLISHED = SITE_FLAGS.voice.published;
 
 export const WEBMCP_PUBLISHED = SITE_FLAGS.webmcp.published;
 
-export const BOOK_PAIR = { en: '/book', es: '/es/reservar' } as const;
+// The booking tool is the contact page's book door.
+export const BOOK_PAIR = {
+  en: '/contact?door=book',
+  es: '/es/contacto?door=book',
+} as const;
+
+// An emailed confirm link whose token matches no booking.
+export const INVALID_CONFIRM = `/contact?confirm=00000000-0000-4000-8000-000000000000.${'A'.repeat(43)}&door=book`;
 
 export const BOOKING_PUBLISHED = SITE_FLAGS.booking.published;
 
@@ -134,7 +141,6 @@ export const PAIRS = [
   CASES_HUB,
   CONTACT_PAIR,
   ...(CALCULATOR_PUBLISHED ? [CALCULATOR_PAIR] : []),
-  ...(BOOKING_PUBLISHED ? [BOOK_PAIR] : []),
 ] as const;
 
 export const PAGE_TYPE_URLS: readonly string[] = [
@@ -177,6 +183,11 @@ export const CLUSTERS: ReadonlyArray<{ en?: string; es?: string }> = [
 export const PAGES = CLUSTERS.flatMap((cluster) =>
   [cluster.en, cluster.es].flatMap((url) => url ?? []),
 );
+
+// The booking door's URLs: no pages of their own, but each renders a state.
+export const BOOKING_URLS: readonly string[] = BOOKING_PUBLISHED
+  ? [BOOK_PAIR.en, BOOK_PAIR.es, INVALID_CONFIRM]
+  : [];
 
 export function markdownPathOf(path: string): string {
   return path === '/' ? '/index.md' : `${path}.md`;

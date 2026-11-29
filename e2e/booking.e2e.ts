@@ -27,6 +27,7 @@ import {
   BOOKING_PUBLISHED,
   bookingDays,
   gotoHydrated,
+  INVALID_CONFIRM,
   settleAnimations,
 } from './helpers';
 
@@ -34,6 +35,46 @@ test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
 test.describe.configure({ mode: 'serial' });
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+const DOOR = { en: '/contact?door=book', es: '/es/contacto?door=book' };
+
+// The booking tool is the contact page's book door; the message door's form
+// is in the page too, so lookups stay inside the book panel.
+function door(page: Page) {
+  return page.locator('#door-book');
+}
+
+async function fillBookingForm(
+  page: Page,
+  {
+    name,
+    email,
+    topic,
+    es = false,
+  }: { name: string; email: string; topic: string; es?: boolean },
+) {
+  const form = door(page);
+  await form.getByLabel(es ? 'Nombre' : 'Name').fill(name);
+  await form
+    .getByLabel(
+      es
+        ? 'Correo electrónico (aquí llega el enlace para confirmar)'
+        : 'Email (the confirmation link goes here)',
+    )
+    .fill(email);
+  await form
+    .getByLabel(
+      es ? '¿De qué te gustaría hablar?' : 'What would you like to talk about?',
+    )
+    .fill(topic);
+  await form.getByRole('checkbox').check();
+}
+
+// The tool hydrates once its own chunk is in, a moment after the page: its
+// form's fields are enabled from then on.
+async function toolReady(page: Page) {
+  await expect(door(page).getByLabel('Name')).toBeEnabled({ timeout: 15_000 });
+}
 
 function ownerDays(): Slot[][] {
   return bookingDays().reserved;
@@ -115,10 +156,10 @@ test.beforeAll(googleReset);
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('/book lists times in Singapore time, with a usable zone form and the mailto', async ({
+  test('the door URL lists times in Singapore time, with a usable zone form and the mailto', async ({
     page,
   }) => {
-    const response = await page.goto('/book');
+    const response = await page.goto(DOOR.en);
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-booking="open"]')).toBeVisible();
     await expect(page.getByText('Times in Singapore')).toBeVisible();
@@ -128,28 +169,33 @@ test.describe('without JavaScript', () => {
     await expect(
       page.locator('.cal-day[data-status="open"]').first(),
     ).toBeVisible();
-    await expect(page.locator('noscript p')).toContainText(
+    const form = door(page);
+    await expect(form.locator('noscript p')).toContainText(
       'Booking needs JavaScript.',
     );
-    await expect(page.locator('noscript p')).toBeVisible();
+    await expect(form.locator('noscript p')).toBeVisible();
     await expect(
-      page.locator('noscript a[href="mailto:hello@zenetlabs.com"]'),
+      form.locator('noscript a[href="mailto:hello@zenetlabs.com"]'),
     ).toBeVisible();
-    await expect(page.getByLabel('Name')).toBeDisabled();
+    await expect(form.getByLabel('Name')).toBeDisabled();
 
-    await page.getByLabel('Your time zone').selectOption('Asia/Tokyo');
-    await page.locator('noscript button').click();
-    await expect(page).toHaveURL(/\/book\?tz=Asia%2FTokyo$/);
+    await form.getByLabel('Your time zone').selectOption('Asia/Tokyo');
+    await form.locator('noscript button').click();
+    await expect(page).toHaveURL(/\/contact\?door=book&tz=Asia%2FTokyo$/);
     await expect(page.getByText('Times in Tokyo')).toBeVisible();
+    await expect(
+      page.locator('.cal-day[data-status="open"]').first(),
+    ).toBeVisible();
+    await expect(form.locator('noscript p')).toBeVisible();
   });
 
-  test('/es/reservar lists times in Madrid time with the Spanish notice', async ({
+  test('the Spanish door URL lists times in Madrid time with the Spanish notice', async ({
     page,
   }) => {
-    const response = await page.goto('/es/reservar');
+    const response = await page.goto(DOOR.es);
     expect(response?.status()).toBe(200);
     await expect(page.getByText('Horas en Madrid')).toBeVisible();
-    await expect(page.locator('noscript p')).toContainText(
+    await expect(door(page).locator('noscript p')).toContainText(
       'Reservar requiere JavaScript.',
     );
     await expect(
@@ -160,7 +206,7 @@ test.describe('without JavaScript', () => {
   test('an unknown zone in the URL falls back to the locale default without a redirect', async ({
     request,
   }) => {
-    const response = await request.get('/book?tz=Mars%2FBase', {
+    const response = await request.get(`${DOOR.en}&tz=Mars%2FBase`, {
       maxRedirects: 0,
     });
     expect(response.status()).toBe(200);
@@ -174,8 +220,8 @@ test.describe('in a Singapore browser', () => {
   test('the Spanish page switches to the browser zone after hydration and matches the engine', async ({
     page,
   }) => {
-    await gotoHydrated(page, '/es/reservar');
-    await expect(page.getByLabel('Tu zona horaria')).toHaveValue(
+    await gotoHydrated(page, DOOR.es);
+    await expect(door(page).getByLabel('Tu zona horaria')).toHaveValue(
       'Asia/Singapore',
     );
     await expect(page.getByText('Horas en Singapur')).toBeVisible();
@@ -213,12 +259,15 @@ test.describe('in a Singapore browser', () => {
   test('the select changes the zone, the URL and the labels without a reload', async ({
     page,
   }) => {
-    await gotoHydrated(page, '/book');
+    await gotoHydrated(page, DOOR.en);
+    await toolReady(page);
     const firstLabel = page
       .locator('[data-booking="open"] [data-day]:not([hidden]) label')
       .first();
     const before = await firstLabel.innerText();
-    await page.getByLabel('Your time zone').selectOption('America/New_York');
+    await door(page)
+      .getByLabel('Your time zone')
+      .selectOption('America/New_York');
     await expect(page).toHaveURL(/tz=America%2FNew_York/);
     await expect(page.getByText('Times in New York')).toBeVisible();
     await expect(firstLabel).not.toHaveText(before);
@@ -237,7 +286,7 @@ test('busy time and its 15 minute buffer disappear from the list', async ({
       end: new Date(atOwnerTime(first, '10:50')).toISOString(),
     },
   ]);
-  await gotoHydrated(page, '/book');
+  await gotoHydrated(page, DOOR.en);
   const values = await slotValues(page);
   for (const gone of ['10:00', '10:30', '11:00']) {
     expect(values, gone).not.toContain(slotValue(day, gone));
@@ -252,26 +301,18 @@ async function requestOnPage(
   {
     slot,
     email,
-    path = '/book',
+    path = DOOR.en,
   }: { slot: string; email: string; path?: string },
 ) {
   const es = path.startsWith('/es');
   await gotoHydrated(page, path);
   await pickSlot(page, slot);
-  await page.getByLabel(es ? 'Nombre' : 'Name').fill('[TEST] Ada Lovelace');
-  await page
-    .getByLabel(
-      es
-        ? 'Correo electrónico (aquí llega el enlace para confirmar)'
-        : 'Email (the confirmation link goes here)',
-    )
-    .fill(email);
-  await page
-    .getByLabel(
-      es ? '¿De qué te gustaría hablar?' : 'What would you like to talk about?',
-    )
-    .fill('We want to automate our inbox triage.');
-  await page.getByRole('checkbox').check();
+  await fillBookingForm(page, {
+    name: '[TEST] Ada Lovelace',
+    email,
+    topic: 'We want to automate our inbox triage.',
+    es,
+  });
   const submit = page.getByRole('button', {
     name: es ? 'Pedir esta hora' : 'Request this time',
   });
@@ -285,7 +326,7 @@ test('a visitor requests by keyboard and gets the pending panel, an email and no
   const day = dayAt(0);
   const slot = slotValue(day, '10:00');
   const email = uniqueEmail('kbd');
-  await gotoHydrated(page, '/book?utm_source=e2e&gclid=g9');
+  await gotoHydrated(page, `${DOOR.en}&utm_source=e2e&gclid=g9`);
 
   // The day first (arrow keys in the date grid, Space on it), then its time.
   // The calendar opens once its chunk is in and it has hydrated.
@@ -312,7 +353,7 @@ test('a visitor requests by keyboard and gets the pending panel, an email and no
   await expect(
     page.locator(`input[name="slot"][value="${slot}"]`),
   ).toBeChecked();
-  await page.getByLabel('Name').focus();
+  await door(page).getByLabel('Name').focus();
   await page.keyboard.type('[TEST] Ada Lovelace');
   await page.keyboard.press('Tab');
   await page.keyboard.type(email);
@@ -333,7 +374,8 @@ test('a visitor requests by keyboard and gets the pending panel, an email and no
   await expect(page.getByText(`have sent a link to ${email}`)).toBeVisible();
 
   const link = await confirmLinkFor(email);
-  expect(new URL(link).pathname).toBe('/book');
+  expect(new URL(link).pathname).toBe('/contact');
+  expect(new URL(link).searchParams.get('door')).toBe('book');
   const sent = await sentFor(email);
   expect(sent).toHaveLength(1);
   expect(sent[0]?.text).not.toContain('Analytical Engines');
@@ -361,7 +403,7 @@ for (const locale of ['en', 'es'] as const) {
     await requestOnPage(page, {
       slot,
       email,
-      path: es ? '/es/reservar' : '/book',
+      path: es ? DOOR.es : DOOR.en,
     });
     await expect(
       page.getByRole('heading', {
@@ -369,7 +411,16 @@ for (const locale of ['en', 'es'] as const) {
       }),
     ).toBeVisible({ timeout: 30_000 });
     const link = await confirmLinkFor(email);
-    expect(new URL(link).pathname).toBe(es ? '/es/reservar' : '/book');
+    expect(new URL(link).pathname).toBe(es ? '/es/contacto' : '/contact');
+    expect(new URL(link).search).toMatch(/^\?confirm=[\w.-]+&door=book$/);
+    // A link minted before the move (/book?confirm=) forwards in one hop.
+    const legacy = link.replace(
+      es ? '/es/contacto?' : '/contact?',
+      es ? '/es/reservar?' : '/book?',
+    );
+    const forwarded = await request.get(legacy, { maxRedirects: 0 });
+    expect(forwarded.status()).toBe(301);
+    expect(forwarded.headers().location).toBe(link);
 
     // A mail scanner prefetches the link: nothing may change.
     const fetched = await request.get(link, { maxRedirects: 0 });
@@ -385,12 +436,19 @@ for (const locale of ['en', 'es'] as const) {
       );
     expect(await mine()).toEqual([]);
 
-    await gotoHydrated(page, link.replace(/^https?:\/\/[^/]+/, ''));
+    // Spanish books through the legacy form of the link.
+    await gotoHydrated(
+      page,
+      (es ? legacy : link).replace(/^https?:\/\/[^/]+/, ''),
+    );
     await expect(
       page.getByRole('heading', {
         name: es ? 'Confirma tu llamada' : 'Confirm your call',
       }),
     ).toBeVisible();
+    // The confirm view is the book door alone: no other door, no hero line.
+    await expect(page.locator('[data-doors]')).toHaveCount(0);
+    await expect(page.locator('#door-message')).toHaveCount(0);
     await expect(page.getByText(/•••@example\.com/)).toBeVisible();
     await page
       .getByRole('button', {
@@ -402,7 +460,12 @@ for (const locale of ['en', 'es'] as const) {
         name: es ? 'Tu llamada está reservada' : 'Your call is booked',
       }),
     ).toBeVisible({ timeout: 30_000 });
-    expect(new URL(page.url()).pathname).toBe(es ? '/es/reservar' : '/book');
+    expect(new URL(page.url()).pathname).toBe(es ? '/es/contacto' : '/contact');
+    // The conversion went once and its hint left the address.
+    await expect
+      .poll(() => new URL(page.url()).searchParams.has('outcome'))
+      .toBe(false);
+    expect(new URL(page.url()).searchParams.get('door')).toBe('book');
 
     const events = await mine();
     expect(events).toHaveLength(1);
@@ -500,17 +563,20 @@ test('a filled honeypot shows the same pending panel and sends nothing', async (
 }) => {
   const slot = slotValue(dayAt(2), '11:00');
   const email = uniqueEmail('bot');
-  await gotoHydrated(page, '/book');
-  await page.locator('input[name="website"]').evaluate((input) => {
-    if (input instanceof HTMLInputElement) input.value = 'http://spam.example';
-  });
+  await gotoHydrated(page, DOOR.en);
+  await toolReady(page);
+  await door(page)
+    .locator('input[name="website"]')
+    .evaluate((input) => {
+      if (input instanceof HTMLInputElement)
+        input.value = 'http://spam.example';
+    });
   await pickSlot(page, slot);
-  await page.getByLabel('Name').fill('[TEST] Bot');
-  await page.getByLabel('Email (the confirmation link goes here)').fill(email);
-  await page
-    .getByLabel('What would you like to talk about?')
-    .fill('Spam spam spam spam spam.');
-  await page.getByRole('checkbox').check();
+  await fillBookingForm(page, {
+    name: '[TEST] Bot',
+    email,
+    topic: 'Spam spam spam spam spam.',
+  });
   const submit = page.getByRole('button', { name: 'Request this time' });
   await expect(submit).toBeEnabled({ timeout: 30_000 });
   await submit.click();
@@ -524,10 +590,7 @@ test('a filled honeypot shows the same pending panel and sends nothing', async (
 test('an expired link says so, and every confirm state passes axe', async ({
   page,
 }) => {
-  await gotoHydrated(
-    page,
-    `/book?confirm=${crypto.randomUUID()}.${'A'.repeat(43)}`,
-  );
+  await gotoHydrated(page, INVALID_CONFIRM);
   await expect(
     page.getByRole('heading', { name: "This link doesn't work" }),
   ).toBeVisible();
@@ -542,18 +605,15 @@ test('a slot taken meanwhile gives the alert, one refresh and keeps what was typ
 }) => {
   const day = dayAt(2);
   const slot = slotValue(day, '15:00');
-  await gotoHydrated(page, '/book');
+  await gotoHydrated(page, DOOR.en);
   const radios = page.locator('input[name="slot"]');
   const before = await radios.count();
   await pickSlot(page, slot);
-  await page.getByLabel('Name').fill('[TEST] Late Visitor');
-  await page
-    .getByLabel('Email (the confirmation link goes here)')
-    .fill(uniqueEmail('late'));
-  await page
-    .getByLabel('What would you like to talk about?')
-    .fill('Taking the slot too late.');
-  await page.getByRole('checkbox').check();
+  await fillBookingForm(page, {
+    name: '[TEST] Late Visitor',
+    email: uniqueEmail('late'),
+    topic: 'Taking the slot too late.',
+  });
   expect((await bearerBook(request, slot)).status).toBe('pending');
   const submit = page.getByRole('button', { name: 'Request this time' });
   await expect(submit).toBeEnabled({ timeout: 30_000 });
@@ -567,7 +627,9 @@ test('a slot taken meanwhile gives the alert, one refresh and keeps what was typ
   );
   await expect.poll(() => radios.count()).toBeLessThan(before);
   expect(refreshes).toEqual(['GET']);
-  await expect(page.getByLabel('Name')).toHaveValue('[TEST] Late Visitor');
+  await expect(door(page).getByLabel('Name')).toHaveValue(
+    '[TEST] Late Visitor',
+  );
   expect(await slotValues(page)).not.toContain(slot);
 });
 
@@ -607,7 +669,7 @@ test('three bookings fill a day and the day leaves the list', async ({
   expect((await bearerBook(request, slotValue(day, '11:00'))).status).toBe(
     'rejected',
   );
-  await gotoHydrated(page, '/book');
+  await gotoHydrated(page, DOOR.en);
   const values = await slotValues(page);
   const offered = day.map((slot) => new Date(slot.start).toISOString());
   expect(values.filter((value) => offered.includes(value))).toEqual([]);
@@ -624,11 +686,11 @@ test.describe('when Google fails', () => {
     throw new Error(`${path} never showed the fallback`);
   }
 
-  test('/book falls back to the contact form and the tool says unavailable', async ({
+  test('the book door says so and points at the message door; the tool says unavailable', async ({
     page,
     request,
   }) => {
-    await unavailablePage(page, '/book');
+    await unavailablePage(page, DOOR.en);
     await expect(
       page.getByRole('heading', {
         name: "Online booking isn't available right now",
@@ -639,11 +701,22 @@ test.describe('when Google fails', () => {
       await expect(page.locator('[data-chat-launcher]')).toHaveCount(1);
       await expect(page.locator('[data-chat-launcher]')).toBeHidden();
     }
+    // No second form: the message door's is the only one.
+    await expect(page.locator('form[aria-label="Contact form"]')).toHaveCount(
+      1,
+    );
+    await expect(
+      door(page).getByRole('link', { name: 'hello@zenetlabs.com' }),
+    ).toBeVisible();
+    // The tool's own chunk hydrates it after the page.
+    await page.waitForLoadState('networkidle');
+    await door(page).getByRole('link', { name: 'Send a message' }).click();
+    await expect(page.locator('#door-message-tab')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await expect(
       page.getByRole('form', { name: 'Contact form' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: 'hello@zenetlabs.com' }).first(),
     ).toBeVisible();
 
     let status = '';
@@ -663,7 +736,7 @@ test.describe('when Google fails', () => {
   });
 
   test('the Spanish fallback is accessible', async ({ page }) => {
-    await unavailablePage(page, '/es/reservar');
+    await unavailablePage(page, DOOR.es);
     await page.waitForSelector('body[data-hydrated="true"]');
     await settleAnimations(page);
     await expect(
@@ -679,22 +752,48 @@ test.describe('when Google fails', () => {
   });
 });
 
-test('the header CTA points at the booking page in both languages', async ({
+test('the header CTA points at the booking door in both languages', async ({
   page,
 }) => {
   await gotoHydrated(page, '/');
   await expect(page.locator('[data-cta="header"]')).toHaveAttribute(
     'href',
-    '/book',
+    DOOR.en,
   );
   await gotoHydrated(page, '/es');
   await expect(page.locator('[data-cta="header"]')).toHaveAttribute(
     'href',
-    '/es/reservar',
+    DOOR.es,
   );
 });
 
-for (const path of ['/book', '/es/reservar']) {
+test('an old /book link with a time and a zone lands on the door with that time picked', async ({
+  page,
+  request,
+}) => {
+  const slot = slotValue(dayAt(0), '11:00');
+  const start = Date.parse(slot);
+  const old = await request.get(`/book?slot=${start}&tz=Asia%2FTokyo`, {
+    maxRedirects: 0,
+  });
+  expect(old.status()).toBe(301);
+  expect(new URL(old.headers().location ?? '').pathname).toBe('/contact');
+  expect(new URL(old.headers().location ?? '').search).toBe(
+    `?slot=${start}&tz=Asia%2FTokyo&door=book`,
+  );
+  await gotoHydrated(page, `/book?slot=${start}&tz=Asia%2FTokyo`);
+  expect(new URL(page.url()).pathname).toBe('/contact');
+  await expect(page.locator('#door-book-tab')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(
+    page.locator(`input[name="slot"][value="${slot}"]`),
+  ).toBeChecked();
+  await expect(page.getByText('Times in Tokyo').first()).toBeVisible();
+});
+
+for (const path of [DOOR.en, DOOR.es]) {
   test(`${path} is accessible with a picked day and time`, async ({ page }) => {
     await gotoHydrated(page, path);
     await page.locator('.cal-day[data-status="open"]').last().click();
@@ -714,7 +813,7 @@ for (const path of ['/book', '/es/reservar']) {
 test('closed days are focusable, named with their reason and never picked', async ({
   page,
 }) => {
-  await gotoHydrated(page, '/book');
+  await gotoHydrated(page, DOOR.en);
   const closed = page.locator('.cal-day[aria-disabled="true"]');
   expect(await closed.count()).toBeGreaterThan(0);
   const off = page.locator('.cal-day[data-status="off"]').first();

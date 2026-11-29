@@ -13,9 +13,9 @@ const track = vi.hoisted(() => vi.fn());
 const attribution = vi.hoisted(() => vi.fn());
 const fetchBookAvailability = vi.hoisted(() => vi.fn());
 const ATTRIBUTION = {
-  landing: '/book?utm_source=news',
+  landing: '/contact?door=book&utm_source=news',
   referrer: '',
-  page: '/book',
+  page: '/contact',
 };
 
 const widget = vi.hoisted(() => ({ solve: () => {}, fail: () => {} }));

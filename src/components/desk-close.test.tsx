@@ -48,8 +48,8 @@ afterEach(() => {
 });
 
 describe.each([
-  ['en', enHome, '/contact', '/book'],
-  ['es', esHome, '/es/contacto', '/es/reservar'],
+  ['en', enHome, '/contact', '/contact?door=book'],
+  ['es', esHome, '/es/contacto', '/es/contacto?door=book'],
 ] as const)('DeskClose (%s)', (locale, home, contact, book) => {
   function view(
     site: SiteFlags,

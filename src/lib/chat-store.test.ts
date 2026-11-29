@@ -16,7 +16,7 @@ import {
   send,
   unsentMessage,
 } from '@/lib/chat-store';
-import { contactFormAsks } from '@/lib/contact-door';
+import { contactDoorAsk } from '@/lib/contact-door';
 
 const postChat = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
@@ -261,7 +261,7 @@ describe('send', () => {
   });
 
   it('asks the contact page to open its message door when a draft arrives', async () => {
-    const before = contactFormAsks();
+    const before = contactDoorAsk().count;
     postChat.mockResolvedValueOnce(
       ok(
         { t: 'contact_draft', message: 'Sync Xero.' },
@@ -269,7 +269,7 @@ describe('send', () => {
       ),
     );
     await send('Hello', context());
-    expect(contactFormAsks()).toBe(before + 1);
+    expect(contactDoorAsk().count).toBe(before + 1);
   });
 
   it('ignores an empty message and a send while one is pending', async () => {

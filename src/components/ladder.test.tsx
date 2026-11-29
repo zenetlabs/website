@@ -88,11 +88,11 @@ describe.each([
     );
   });
 
-  it('books the diagnostic through the booking page, or contact while booking is off', () => {
+  it('books the diagnostic through the booking door, or contact while booking is off', () => {
     const { unmount } = view(undefined, BOOKING);
     expect(screen.getByRole('link', { name: hub.book })).toHaveAttribute(
       'href',
-      locale === 'en' ? '/book' : '/es/reservar',
+      locale === 'en' ? '/contact?door=book' : '/es/contacto?door=book',
     );
     unmount();
     view(undefined, NO_BOOKING);

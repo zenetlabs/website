@@ -35,7 +35,7 @@ export function toolByName(name: string): Tool | undefined {
 // Dark features are never offered: no booking tools while booking is off, no
 // estimate while the calculator is dark.
 export function enabledTools(site: SiteFlags): readonly Tool[] {
-  const booking = isPublished('book', site);
+  const booking = site.booking.published;
   const calculator = isPublished('calculator', site);
   return TOOLS.filter(
     (tool) =>

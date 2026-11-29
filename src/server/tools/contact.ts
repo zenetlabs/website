@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { Locale } from '@/lib/i18n';
-import { isPublished, type SiteFlags } from '@/lib/page-registry';
+import { bookingHref } from '@/lib/nav';
+import type { SiteFlags } from '@/lib/page-registry';
 import { pageUrl } from '@/lib/seo';
-import { PUBLIC_EMAIL } from '@/lib/site';
+import { PUBLIC_EMAIL, SITE } from '@/lib/site';
 
 export const contactSchema = z.object({
   email: z.literal(PUBLIC_EMAIL),
@@ -14,6 +15,8 @@ export function contactFor(locale: Locale, site: SiteFlags) {
   return {
     email: PUBLIC_EMAIL,
     contactUrl: pageUrl(locale, 'contact'),
-    bookUrl: isPublished('book', site) ? pageUrl(locale, 'book') : null,
+    bookUrl: site.booking.published
+      ? `${SITE.url}${bookingHref(locale)}`
+      : null,
   } as const;
 }

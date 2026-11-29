@@ -171,9 +171,7 @@ describe('the calculator page', () => {
   it('is published by the flag and every other page always is', () => {
     expect(isPublished('calculator', published)).toBe(true);
     expect(isPublished('calculator', unpublished)).toBe(false);
-    for (const page of PAGE_IDS.filter(
-      (id) => id !== 'calculator' && id !== 'book',
-    )) {
+    for (const page of PAGE_IDS.filter((id) => id !== 'calculator')) {
       expect(isPublished(page, unpublished)).toBe(true);
     }
   });
@@ -187,10 +185,9 @@ describe('the calculator page', () => {
     }
   });
 
-  it('is one of two pages behind a flag', () => {
+  it('is the one page behind a flag', () => {
     expect(PAGE_IDS.filter((id) => PAGES[id].flag !== undefined)).toEqual([
       'calculator',
-      'book',
     ]);
   });
 
@@ -201,8 +198,8 @@ describe('the calculator page', () => {
 
 describe('pagesIn and slugForms', () => {
   it('lists the pages present in each locale', () => {
-    expect(pagesIn('en')).toHaveLength(17);
-    expect(pagesIn('es')).toHaveLength(23);
+    expect(pagesIn('en')).toHaveLength(16);
+    expect(pagesIn('es')).toHaveLength(22);
     expect(pagesIn('en')).toEqual([
       'home',
       'services',
@@ -212,7 +209,6 @@ describe('pagesIn and slugForms', () => {
       'contact',
       'pricing',
       'about',
-      'book',
       'privacy',
       'cookies',
     ]);
@@ -226,7 +222,6 @@ describe('pagesIn and slugForms', () => {
       'contact',
       'pricing',
       'about',
-      'book',
       'privacy',
       'cookies',
       'legalNotice',
@@ -308,9 +303,27 @@ describe('switchHref', () => {
     ['en', 'travelAgencies', '', '/'],
     ['en', 'viatsyCase', '?a=1', '/case-studies/viatsy?a=1'],
     ['es', 'viatsyCase', '?a=1', '/es/casos/viatsy?a=1'],
-    ['es', 'book', '?tz=Asia%2FTokyo', '/es/reservar?tz=Asia%2FTokyo'],
-    ['es', 'book', '?confirm=id.secret&tz=UTC', '/es/reservar?tz=UTC'],
-    ['en', 'book', '?confirm=id.secret&outcome=taken', '/book'],
+    ['es', 'contact', '?door=book', '/es/contacto?door=book'],
+    [
+      'es',
+      'contact',
+      '?door=book&slot=1794211200000&tz=Asia%2FTokyo',
+      '/es/contacto?door=book&slot=1794211200000&tz=Asia%2FTokyo',
+    ],
+    ['en', 'contact', '?message=Hola+Holded', '/contact?message=Hola+Holded'],
+    [
+      'es',
+      'contact',
+      '?confirm=id.secret&door=book&tz=UTC',
+      '/es/contacto?door=book&tz=UTC',
+    ],
+    [
+      'en',
+      'contact',
+      '?confirm=id.secret&door=book&outcome=taken',
+      '/contact?door=book',
+    ],
+    ['en', 'contact', '?confirm=id.secret&outcome=booked', '/contact'],
   ] as const)('to %s from %s%s is %s', (target, page, search, expected) => {
     expect(switchHref(target, page, search)).toBe(expected);
   });
@@ -611,31 +624,10 @@ describe('breadcrumbTrail', () => {
   });
 });
 
-describe('the booking page', () => {
-  const on = { calculator: { published: false }, booking: { published: true } };
-  const off = {
-    calculator: { published: false },
-    booking: { published: false },
-  };
-
-  it('has translated slugs and a one-hop alias for the internal route', () => {
-    expect(pagePath('en', 'book')).toBe('/book');
-    expect(pagePath('es', 'book')).toBe('/es/reservar');
-    expect(routeOf('book')).toBe('/book');
-    expect(pageForSlug('/reservar')).toBe('book');
-    expect(breadcrumbTrail('book')).toEqual(['home', 'book']);
-  });
-
-  it('is listed in both locales only while the booking flag is on', () => {
-    for (const locale of locales) {
-      expect(pagesIn(locale, on)).toContain('book');
-      expect(pagesIn(locale, off)).not.toContain('book');
-    }
-    expect(isPublished('book', on)).toBe(true);
-    expect(isPublished('book', off)).toBe(false);
-  });
-
-  it('is on in the production build the tests run against', () => {
-    expect(isPublished('book')).toBe(true);
+describe('the booking door', () => {
+  it('is no page: the contact page carries it', () => {
+    expect(PAGE_IDS).not.toContain('book');
+    expect(pageForSlug('/book')).toBeUndefined();
+    expect(pageForSlug('/reservar')).toBeUndefined();
   });
 });
