@@ -1179,6 +1179,7 @@ describe('manifest and health', () => {
     ).toEqual({
       ok: true,
       booking: true,
+      busyCalendarsOk: true,
       toolsBearer: true,
       assistant: false,
       voice: true,
@@ -1196,6 +1197,7 @@ describe('manifest and health', () => {
     ).toEqual({
       ok: true,
       booking: false,
+      busyCalendarsOk: true,
       toolsBearer: false,
       assistant: false,
       voice: false,
@@ -1214,6 +1216,7 @@ describe('manifest and health', () => {
     ).toEqual({
       ok: true,
       booking: false,
+      busyCalendarsOk: true,
       toolsBearer: true,
       assistant: false,
       voice: true,

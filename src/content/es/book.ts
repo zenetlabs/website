@@ -43,7 +43,14 @@ export const bookPage = {
       holiday: 'festivo: {name}',
     },
     dayList: { range: 'de {from} a {to}', and: 'y' },
-    regions: { ES: 'España', CT: 'Cataluña', SG: 'Singapur' },
+    regions: {
+      ES: 'España',
+      MD: 'Comunidad de Madrid',
+      MAD: 'Madrid',
+      CT: 'Cataluña',
+      BCN: 'Barcelona',
+      SG: 'Singapur',
+    },
     holidays: 'Sin llamadas en festivos (hora de Madrid)',
   },
   form: {

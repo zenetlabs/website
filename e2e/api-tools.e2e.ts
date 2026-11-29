@@ -258,6 +258,7 @@ test('/api/health reports booleans only', async ({ request }) => {
       .strictObject({
         ok: z.literal(true),
         booking: z.boolean(),
+        busyCalendarsOk: z.boolean(),
         toolsBearer: z.boolean(),
         assistant: z.boolean(),
         voice: z.boolean(),
@@ -266,6 +267,7 @@ test('/api/health reports booleans only', async ({ request }) => {
   ).toEqual({
     ok: true,
     booking: true,
+    busyCalendarsOk: true,
     toolsBearer: true,
     assistant: true,
     voice: true,

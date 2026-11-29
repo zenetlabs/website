@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   calendarIdFor,
+  extraBusyIds,
   parseCalendarSecret,
   readSecret,
 } from '@/server/calendar-config';
@@ -33,6 +34,25 @@ describe('parseCalendarSecret', () => {
     expect(parsed).not.toHaveProperty('extra');
   });
 
+  it('reads the optional busy calendars, none by default', async () => {
+    const plain = await parseCalendarSecret(JSON.stringify(VALID));
+    if (plain === null) throw new Error('bundle should parse');
+    expect(extraBusyIds(plain, false)).toEqual([]);
+    const withExtra = await parseCalendarSecret(
+      JSON.stringify({ ...VALID, busy_calendar_ids: ['a', 'b'] }),
+    );
+    if (withExtra === null) throw new Error('bundle should parse');
+    expect(extraBusyIds(withExtra, false)).toEqual(['a', 'b']);
+    expect(extraBusyIds(withExtra, true)).toEqual([]);
+  });
+
+  it('trims the busy calendar ids', async () => {
+    const parsed = await parseCalendarSecret(
+      JSON.stringify({ ...VALID, busy_calendar_ids: [' a ', 'b'] }),
+    );
+    expect(parsed?.busy_calendar_ids).toEqual(['a', 'b']);
+  });
+
   it('treats a missing value as not configured, silently', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await parseCalendarSecret(null)).toBeNull();
@@ -61,6 +81,35 @@ describe('parseCalendarSecret', () => {
     [
       'a wrong type',
       () => JSON.stringify({ ...VALID, type: 'authorized_user' }),
+    ],
+    [
+      'an empty busy calendar id',
+      () => JSON.stringify({ ...VALID, busy_calendar_ids: ['a', ''] }),
+    ],
+    [
+      'a busy calendar equal to the main one',
+      () =>
+        JSON.stringify({ ...VALID, busy_calendar_ids: ['a', 'MAIN-calendar'] }),
+    ],
+    [
+      'a busy calendar equal to the test one',
+      () => JSON.stringify({ ...VALID, busy_calendar_ids: ['test-calendar'] }),
+    ],
+    [
+      'a repeated busy calendar, whatever its case',
+      () => JSON.stringify({ ...VALID, busy_calendar_ids: ['a', 'A'] }),
+    ],
+    [
+      'busy calendars that are not a list',
+      () => JSON.stringify({ ...VALID, busy_calendar_ids: 'a' }),
+    ],
+    [
+      'fifty busy calendars',
+      () =>
+        JSON.stringify({
+          ...VALID,
+          busy_calendar_ids: Array.from({ length: 50 }, (_, i) => `c${i}`),
+        }),
     ],
     [
       'an empty calendar id',

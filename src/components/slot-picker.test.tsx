@@ -20,9 +20,19 @@ const SLOTS = availableSlots({
   booked: [],
 }).filter((slot) => slot.day !== '2027-01-07');
 
+const DECEMBER_NOW = Date.UTC(2026, 11, 3, 8, 0);
+const DECEMBER = bookingCalendar(BOOKING_RULES, DECEMBER_NOW);
+const DECEMBER_SLOTS = availableSlots({
+  rules: BOOKING_RULES,
+  now: DECEMBER_NOW,
+  busy: [],
+  booked: [],
+});
+
 function picker(
   props: Partial<{
     slots: readonly Slot[];
+    calendar: typeof CALENDAR;
     zone: string;
     locale: Locale;
     picked: number | null;
@@ -33,7 +43,7 @@ function picker(
   return (
     <SlotPicker
       slots={props.slots ?? SLOTS}
-      calendar={CALENDAR}
+      calendar={props.calendar ?? CALENDAR}
       zone={props.zone ?? 'Europe/Madrid'}
       locale={locale}
       copy={(locale === 'en' ? en : es).picker}
@@ -116,6 +126,20 @@ describe('SlotPicker', () => {
     );
     expect(day('2027-01-05')).toHaveAccessibleName(
       'martes 5 de enero, 12 horas',
+    );
+  });
+
+  it('names the Madrid region holiday in both languages', () => {
+    const { unmount } = render(
+      picker({ calendar: DECEMBER, slots: DECEMBER_SLOTS }),
+    );
+    expect(day('2026-12-07')).toHaveAccessibleName(
+      'Monday 7 December, holiday: Monday after Constitution Day (Madrid region)',
+    );
+    unmount();
+    render(picker({ calendar: DECEMBER, slots: DECEMBER_SLOTS, locale: 'es' }));
+    expect(day('2026-12-07')).toHaveAccessibleName(
+      'lunes 7 de diciembre, festivo: Lunes siguiente al Día de la Constitución (Comunidad de Madrid)',
     );
   });
 

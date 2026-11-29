@@ -43,7 +43,14 @@ export const bookPage = {
       holiday: 'holiday: {name}',
     },
     dayList: { range: '{from} to {to}', and: 'and' },
-    regions: { ES: 'Spain', CT: 'Catalonia', SG: 'Singapore' },
+    regions: {
+      ES: 'Spain',
+      MD: 'Madrid region',
+      MAD: 'Madrid',
+      CT: 'Catalonia',
+      BCN: 'Barcelona',
+      SG: 'Singapore',
+    },
     holidays: 'No calls on holidays (Madrid time)',
   },
   form: {

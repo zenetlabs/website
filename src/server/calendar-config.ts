@@ -5,15 +5,36 @@ import { signingKey } from '@/server/google-auth';
 const PLACEHOLDERS = new Set(['unset', 'unconfigured']);
 const PEM_HEADER = '-----BEGIN PRIVATE KEY-----';
 
-const credentialsSchema = z.object({
-  type: z.literal('service_account'),
-  client_email: z.email(),
-  private_key_id: z.string().min(1),
-  private_key: z.string().startsWith(PEM_HEADER),
-  subject: z.email(),
-  calendar_id: z.string().min(1).max(256),
-  test_calendar_id: z.string().min(1).max(256).optional(),
-});
+const credentialsSchema = z
+  .object({
+    type: z.literal('service_account'),
+    client_email: z.email(),
+    private_key_id: z.string().min(1),
+    private_key: z.string().startsWith(PEM_HEADER),
+    subject: z.email(),
+    calendar_id: z.string().min(1).max(256),
+    test_calendar_id: z.string().min(1).max(256).optional(),
+    busy_calendar_ids: z
+      .array(z.string().trim().min(1).max(256))
+      .max(49)
+      .optional(),
+  })
+  .refine(
+    ({ busy_calendar_ids = [], calendar_id, test_calendar_id }) => {
+      const own = [calendar_id, test_calendar_id].map((id) =>
+        id?.toLowerCase(),
+      );
+      const listed = busy_calendar_ids.map((id) => id.toLowerCase());
+      return (
+        new Set(listed).size === listed.length &&
+        !listed.some((id) => own.includes(id))
+      );
+    },
+    {
+      message:
+        'busy_calendar_ids repeats an id or lists the main or test calendar',
+    },
+  );
 
 export type CalendarCredentials = z.infer<typeof credentialsSchema>;
 
@@ -70,6 +91,13 @@ export function calendarIdFor(
   return isTest
     ? (credentials.test_calendar_id ?? null)
     : credentials.calendar_id;
+}
+
+export function extraBusyIds(
+  credentials: CalendarCredentials,
+  isTest: boolean,
+): readonly string[] {
+  return isTest ? [] : (credentials.busy_calendar_ids ?? []);
 }
 
 export function readCalendarSecret(

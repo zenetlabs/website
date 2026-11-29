@@ -45,6 +45,7 @@ import {
 import {
   type CalendarCredentials,
   calendarIdFor,
+  extraBusyIds,
   parseCalendarSecret,
 } from '@/server/calendar-config';
 import { isDisposable } from '@/server/disposable';
@@ -169,12 +170,13 @@ export async function calendarFor(
 // Free/busy is shared while in flight, kept for busyCacheMs once it worked and
 // for failureCacheMs once it failed. A booking (fresh) skips only the success cache.
 function busyFor(
-  { deps, now }: BookingScope,
+  { deps, now, isTest }: BookingScope,
   ready: Ready,
   fresh: boolean,
 ): Promise<CalendarResult<Interval[]>> {
   const { busyCacheMs, failureCacheMs } = deps.server.booking;
-  const entry = busyCache.get(ready.calendarId);
+  const key = `${isTest ? 'test' : 'live'}:${ready.calendarId}`;
+  const entry = busyCache.get(key);
   if (entry) {
     const age = now - entry.at;
     const reusable =
@@ -188,12 +190,18 @@ function busyFor(
   const horizon = now + (BOOKING_RULES.horizonDays + 1) * DAY_MS;
   const next: BusyEntry = {
     at: now,
-    result: freeBusy(ready.access, ready.calendarId, now, horizon),
+    result: freeBusy(
+      ready.access,
+      ready.calendarId,
+      now,
+      horizon,
+      extraBusyIds(ready.credentials, isTest),
+    ),
   };
   next.result.then((result) => {
     next.ok = result.ok;
   });
-  busyCache.set(ready.calendarId, next);
+  busyCache.set(key, next);
   return next.result;
 }
 

@@ -84,6 +84,8 @@ export type World = {
   freebusyHang: boolean;
   getStatus: number;
   freebusyCalls: string[];
+  freebusyItems: string[][];
+  busyErrors: Map<string, string>;
   tokenCalls: number;
   insertMode: InsertMode;
   sent: Array<{ to: string; subject: string; text: string }>;
@@ -111,6 +113,8 @@ export function newWorld(clock: number): World {
     freebusyHang: false,
     getStatus: 200,
     freebusyCalls: [],
+    freebusyItems: [],
+    busyErrors: new Map(),
     tokenCalls: 0,
     insertMode: 'ok',
     sent: [],
@@ -174,22 +178,34 @@ export function fakeFetch(world: World): typeof fetch {
     if (path === 'https://google.test/calendar/v3/freeBusy') {
       const body = readJson(init);
       const items = Array.isArray(body.items) ? body.items : [];
-      const id = isRecord(items[0]) ? String(items[0].id) : '';
-      world.freebusyCalls.push(id);
+      const ids = items.flatMap((item) =>
+        isRecord(item) ? [String(item.id)] : [],
+      );
+      world.freebusyCalls.push(ids[0] ?? '');
+      world.freebusyItems.push(ids);
       if (world.freebusyHang) return new Promise<Response>(() => {});
       if (world.freebusyStatus !== 200) {
         return new Response('{}', { status: world.freebusyStatus });
       }
-      const own = world.events
-        .filter((event) => event.calendarId === id)
-        .flatMap((event) => eventInterval(event) ?? []);
-      const busy = [...(world.busy.get(id) ?? []), ...own].map(
-        ({ start, end }) => ({
-          start: new Date(start).toISOString(),
-          end: new Date(end).toISOString(),
-        }),
-      );
-      return Response.json({ calendars: { [id]: { busy } } });
+      const answer = (id: string) => {
+        const reason = world.busyErrors.get(id);
+        if (reason !== undefined) {
+          return { errors: [{ domain: 'global', reason }] };
+        }
+        const own = world.events
+          .filter((event) => event.calendarId === id)
+          .flatMap((event) => eventInterval(event) ?? []);
+        const busy = [...(world.busy.get(id) ?? []), ...own].map(
+          ({ start, end }) => ({
+            start: new Date(start).toISOString(),
+            end: new Date(end).toISOString(),
+          }),
+        );
+        return { busy };
+      };
+      return Response.json({
+        calendars: Object.fromEntries(ids.map((id) => [id, answer(id)])),
+      });
     }
     const events =
       /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(

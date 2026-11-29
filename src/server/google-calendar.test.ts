@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  busyCalendarsOk,
   type CalendarAccess,
   createEvent,
   eventIdFor,
@@ -84,6 +85,121 @@ describe('freeBusy', () => {
       timeMin: '2026-11-03T09:00:00.000Z',
       timeMax: '2026-11-04T09:00:00.000Z',
       items: [{ id: 'main' }],
+    });
+  });
+
+  describe("with the owner's other calendars", () => {
+    const iso = (hour: number) =>
+      new Date(Date.UTC(2026, 10, 3, hour)).toISOString();
+    const block = (hour: number) => ({ start: iso(hour), end: iso(hour + 1) });
+    const interval = (hour: number) => ({
+      start: Date.UTC(2026, 10, 3, hour),
+      end: Date.UTC(2026, 10, 3, hour + 1),
+    });
+    const IDS = ['extra-a', 'extra-b'];
+    const run = (calendars: Record<string, unknown>) =>
+      freeBusy(
+        access(() => Response.json({ calendars })).access,
+        'main',
+        0,
+        1,
+        IDS,
+      );
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('asks for every calendar in order and merges their busy time', async () => {
+      const { access: a, calls } = access(() =>
+        Response.json({
+          calendars: {
+            main: { busy: [block(9)] },
+            'extra-a': { busy: [block(10)] },
+            'extra-b': { busy: [block(9), block(11)] },
+          },
+        }),
+      );
+      await expect(freeBusy(a, 'main', START, START + 1, IDS)).resolves.toEqual(
+        {
+          ok: true,
+          value: [interval(9), interval(10), interval(9), interval(11)],
+        },
+      );
+      expect(JSON.parse(String(calls[0]?.[1]?.body)).items).toEqual([
+        { id: 'main' },
+        { id: 'extra-a' },
+        { id: 'extra-b' },
+      ]);
+    });
+
+    it.each([
+      ['unreadable', { errors: [{ reason: 'notFound' }] }, 'notFound'],
+      ['missing from the reply', undefined, 'missing'],
+    ])(
+      'skips a calendar that is %s and logs its index, never its id',
+      async (_label, entry, reason) => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await expect(
+          run({
+            main: { busy: [block(9)] },
+            'extra-a': entry,
+            'extra-b': { busy: [block(11)] },
+          }),
+        ).resolves.toEqual({ ok: true, value: [interval(9), interval(11)] });
+        expect(log).toHaveBeenCalledWith('booking: busy calendar error', {
+          index: 0,
+          reason,
+        });
+        expect(JSON.stringify(log.mock.calls)).not.toMatch(/extra-/);
+      },
+    );
+
+    it('matches ids against the reply keys whatever their case', async () => {
+      await expect(
+        run({
+          main: { busy: [] },
+          'EXTRA-A': { busy: [block(10)] },
+          'Extra-B': { busy: [block(11)] },
+        }),
+      ).resolves.toEqual({ ok: true, value: [interval(10), interval(11)] });
+    });
+
+    it('reports skipped calendars to health, without ids', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await run({
+        main: { busy: [] },
+        'extra-a': undefined,
+        'extra-b': { busy: [] },
+      });
+      expect(busyCalendarsOk()).toBe(false);
+      await run({
+        main: { busy: [] },
+        'extra-a': { busy: [] },
+        'extra-b': { busy: [] },
+      });
+      expect(busyCalendarsOk()).toBe(true);
+    });
+
+    it.each([
+      ['internalError', 'freebusy_internalError'],
+      ['somethingNew', 'freebusy_somethingNew'],
+    ])('fails closed on %s from an extra calendar', async (reason, code) => {
+      await expect(
+        run({
+          main: { busy: [] },
+          'extra-a': { busy: [] },
+          'extra-b': { errors: [{ reason }] },
+        }),
+      ).resolves.toEqual({ ok: false, code });
+    });
+
+    it('fails closed when an extra calendar reports an error without a reason', async () => {
+      await expect(
+        run({
+          main: { busy: [] },
+          'extra-a': { errors: [{}] },
+          'extra-b': { busy: [] },
+        }),
+      ).resolves.toEqual({ ok: false, code: 'freebusy_error' });
     });
   });
 

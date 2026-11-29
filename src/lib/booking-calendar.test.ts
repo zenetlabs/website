@@ -36,6 +36,28 @@ describe('bookingCalendar', () => {
       [{ region: 'ES', name: { en: 'Epiphany', es: 'Reyes' } }],
     ]);
   });
+
+  it('names the Madrid region and the national holiday in December', () => {
+    const { calendar } = setUp(Date.UTC(2026, 11, 3, 8, 0));
+    const holidays = calendar.days.filter((day) => day.holidays.length > 0);
+    expect(holidays.map((day) => day.holidays)).toEqual([
+      [
+        {
+          region: 'MD',
+          name: {
+            en: 'Monday after Constitution Day',
+            es: 'Lunes siguiente al Día de la Constitución',
+          },
+        },
+      ],
+      [
+        {
+          region: 'ES',
+          name: { en: 'Immaculate Conception', es: 'Inmaculada Concepción' },
+        },
+      ],
+    ]);
+  });
 });
 
 describe('calendarMonths', () => {

@@ -5,6 +5,7 @@ import {
   readCalendarSecret,
   readSecret,
 } from '@/server/calendar-config';
+import { busyCalendarsOk } from '@/server/google-calendar';
 
 type Bindings = Pick<
   Cloudflare.Env,
@@ -50,6 +51,7 @@ export async function getHealth(
   return {
     ok: true,
     booking: (await parseCalendarSecret(calendar)) !== null,
+    busyCalendarsOk: busyCalendarsOk(),
     toolsBearer: bearer !== null,
     assistant,
     voice: voiceLive(site, { apiKey: voiceKey, toolSecret: bearer }),
