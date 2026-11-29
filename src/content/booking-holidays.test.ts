@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOOKING_HOLIDAYS,
+  HOLIDAY_REGIONS,
   HOLIDAY_SOURCES,
   HOLIDAY_ZONES,
   HOLIDAYS_CHECKED_ON,
@@ -36,19 +37,19 @@ describe('BOOKING_HOLIDAYS', () => {
   });
 
   // Refreshed yearly (docs/RUNBOOK.md section 14): from mid-November the
-  // list must already hold next year for every place, which BOE, DOGC and
-  // MOM have all published by then.
-  it('lists the year of today + 45 days for ES, CT and SG', () => {
+  // list must already hold next year for every place, which the BOE, the
+  // BOCM, the DOGC and MOM have all published by then.
+  it('lists the year of today + 45 days for every place', () => {
     const year = String(
       new Date(Date.now() + 45 * 86_400_000).getUTCFullYear(),
     );
-    for (const region of ['ES', 'CT', 'SG'] as const) {
+    for (const region of HOLIDAY_REGIONS) {
       expect(
         BOOKING_HOLIDAYS.some(
           (holiday) =>
             holiday.region === region && holiday.date.startsWith(`${year}-`),
         ),
-        `no ${region} holidays for ${year}: add them from the BOE, the DOGC and MOM`,
+        `no ${region} holidays for ${year}: add them from the sources in docs/RUNBOOK.md section 14`,
       ).toBe(true);
     }
   });
@@ -77,6 +78,36 @@ describe('BOOKING_HOLIDAYS', () => {
         return isoWeekday({ year, month, day }) <= 4;
       }),
     ).toBe(true);
+  });
+
+  it('lists the two local days of each city in every year it covers', () => {
+    for (const region of ['MAD', 'BCN'] as const) {
+      const years = new Set(
+        BOOKING_HOLIDAYS.filter((holiday) => holiday.region === region).map(
+          ({ date }) => date.slice(0, 4),
+        ),
+      );
+      expect(years.size, region).toBeGreaterThan(0);
+      for (const year of years) {
+        expect(
+          BOOKING_HOLIDAYS.filter(
+            (holiday) =>
+              holiday.region === region && holiday.date.startsWith(year),
+          ),
+          `${region} ${year}`,
+        ).toHaveLength(2);
+      }
+    }
+  });
+
+  it('has the Madrid region days that fall on a working day', () => {
+    expect(
+      BOOKING_HOLIDAYS.filter(({ region }) => region === 'MD').map(
+        ({ date }) => date,
+      ),
+    ).toEqual(
+      expect.arrayContaining(['2026-12-07', '2027-03-25', '2027-08-16']),
+    );
   });
 
   it('covers through the end of the earliest last year of any place', () => {

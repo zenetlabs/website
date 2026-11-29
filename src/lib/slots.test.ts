@@ -198,10 +198,11 @@ describe('candidateSlots', () => {
   });
 
   it('keeps the wall-clock grid across both EU changes', () => {
-    // 22 March to 1 April 2027: seven working days (Easter Monday is a
-    // Catalan holiday); 19 to 29 October 2026: eight.
+    // 22 March to 1 April 2027: six working days (Easter Monday is a
+    // Catalan holiday, Holy Thursday a Madrid one); 19 to 29 October 2026:
+    // eight.
     for (const [from, to, days] of [
-      [madrid(2027, 3, 22, '00:00'), madrid(2027, 4, 2, '00:00'), 7],
+      [madrid(2027, 3, 22, '00:00'), madrid(2027, 4, 2, '00:00'), 6],
       [madrid(2026, 10, 19, '00:00'), madrid(2026, 10, 30, '00:00'), 8],
     ] as const) {
       const slots = candidateSlots(BOOKING_RULES, from, to);
@@ -380,6 +381,10 @@ describe('holidays', () => {
     ['a Spanish one', '2026-12-08'],
     ['Epiphany', '2027-01-06'],
     ['a Catalan one', '2027-03-29'],
+    ['a Madrid region one', '2027-03-25'],
+    ['a Madrid region Monday after a Sunday holiday', '2026-12-07'],
+    ['a Madrid city one', '2027-11-09'],
+    ['a Barcelona city one', '2026-05-25'],
     ['a Singapore one', '2027-03-10'],
     ['a Singapore Monday after a Sunday holiday', '2026-11-09'],
   ])('closes the whole day on %s', (_label, date) => {
@@ -389,6 +394,7 @@ describe('holidays', () => {
   it('keeps the working days around them', () => {
     expect(dayOf('2026-12-09')).toHaveLength(12);
     expect(dayOf('2027-01-07')).toHaveLength(12);
+    expect(dayOf('2027-11-10')).toHaveLength(12);
   });
 
   it('closes every listed holiday that falls on a working day', () => {

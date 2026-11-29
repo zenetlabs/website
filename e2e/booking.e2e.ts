@@ -3,9 +3,15 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import { BOOKING_RULES } from '../src/content/booking-rules';
+import { bookPage } from '../src/content/es/book';
 import { formatSlotDay, formatSlotTime } from '../src/lib/slot-format';
-import { groupByDay, type Slot, zonedToInstant } from '../src/lib/slots';
-import { availableSlots } from '../src/server/booking-slots';
+import {
+  groupByDay,
+  type Slot,
+  zonedParts,
+  zonedToInstant,
+} from '../src/lib/slots';
+import { availableSlots, bookingCalendar } from '../src/server/booking-slots';
 import {
   agentHeaders,
   cancelLinkIn,
@@ -841,6 +847,38 @@ test('closed days are focusable, named with their reason and never picked', asyn
     // From UTC to Singapore, Madrid's Monday to Thursday stay those days.
     expect([1, 2, 3, 4], date ?? '').toContain(weekday);
   }
+});
+
+test.describe('in a Madrid browser', () => {
+  test.use({ timezoneId: 'Europe/Madrid' });
+
+  test('holidays in the horizon are closed and named with their place', async ({
+    page,
+  }) => {
+    const calendar = bookingCalendar(BOOKING_RULES, Date.now());
+    const holidays = calendar.days.filter(
+      ({ start, holidays: named }) =>
+        named.length > 0 &&
+        start >= calendar.from + 3_600_000 &&
+        start < calendar.to,
+    );
+    await gotoHydrated(page, DOOR.es);
+    expect(
+      await page.locator('.cal-day[data-status="holiday"]').count(),
+    ).toBeGreaterThanOrEqual(holidays.length);
+    for (const { start, holidays: named } of holidays) {
+      const { year, month, day } = zonedParts(start, 'Europe/Madrid');
+      const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const cell = page.locator(`.cal-day[data-date="${date}"]`);
+      await expect(cell, date).toHaveAttribute('data-status', 'holiday');
+      await expect(cell, date).toHaveAttribute('aria-disabled', 'true');
+      for (const { region, name } of named) {
+        const label = await cell.getAttribute('aria-label');
+        expect(label, date).toContain(name.es);
+        expect(label, date).toContain(bookPage.picker.regions[region]);
+      }
+    }
+  });
 });
 
 test('no client file carries Google endpoints or key material', () => {

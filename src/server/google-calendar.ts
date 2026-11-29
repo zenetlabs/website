@@ -80,11 +80,19 @@ const busySchema = z.object({
   ),
 });
 
+// Extra calendars skipped by the last free/busy read in this isolate (no ids).
+let lastSkipped = 0;
+
+export function busyCalendarsOk(): boolean {
+  return lastSkipped === 0;
+}
+
 export async function freeBusy(
   access: CalendarAccess,
   calendarId: string,
   from: number,
   to: number,
+  extraIds: readonly string[] = [],
 ): Promise<CalendarResult<Interval[]>> {
   const reply = await call(
     access,
@@ -94,7 +102,7 @@ export async function freeBusy(
       json: {
         timeMin: new Date(from).toISOString(),
         timeMax: new Date(to).toISOString(),
-        items: [{ id: calendarId }],
+        items: [calendarId, ...extraIds].map((id) => ({ id })),
       },
     },
     FREEBUSY_TIMEOUT_MS,
@@ -104,14 +112,37 @@ export async function freeBusy(
     return { ok: false, code: `freebusy_http_${reply.status}` };
   }
   const parsed = busySchema.safeParse(reply.body);
-  const entry = parsed.success ? parsed.data.calendars[calendarId] : undefined;
+  const calendars = parsed.success ? parsed.data.calendars : {};
+  const entry = calendars[calendarId];
   if (entry === undefined) return { ok: false, code: 'freebusy_response' };
   const [failed] = entry.errors ?? [];
   if (failed)
     return { ok: false, code: `freebusy_${failed.reason ?? 'error'}` };
+  const busy = [...entry.busy];
+  const byKey = new Map(
+    Object.entries(calendars).map(([key, value]) => [key.toLowerCase(), value]),
+  );
+  let skipped = 0;
+  for (const [index, id] of extraIds.entries()) {
+    const extra = byKey.get(id.toLowerCase());
+    const error = extra?.errors?.[0];
+    if (error && error.reason !== 'notFound') {
+      return { ok: false, code: `freebusy_${error.reason ?? 'error'}` };
+    }
+    if (extra === undefined || error) {
+      skipped += 1;
+      console.error('booking: busy calendar error', {
+        index,
+        reason: extra === undefined ? 'missing' : 'notFound',
+      });
+      continue;
+    }
+    busy.push(...extra.busy);
+  }
+  lastSkipped = skipped;
   return {
     ok: true,
-    value: entry.busy.map(({ start, end }) => ({
+    value: busy.map(({ start, end }) => ({
       start: Date.parse(start),
       end: Date.parse(end),
     })),

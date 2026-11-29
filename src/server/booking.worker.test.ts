@@ -957,3 +957,129 @@ describe('availability', () => {
     log.mockRestore();
   });
 });
+
+describe("the owner's other calendars", () => {
+  const MAIN = 'main-calendar';
+  const ITEMS = [MAIN, 'extra-a', 'extra-b'];
+  const DAY_RANGE = {
+    from: Date.UTC(2027, 0, 12, 0, 0),
+    to: Date.UTC(2027, 0, 13, 0, 0),
+  };
+
+  async function startsOn(isTest = false) {
+    const result = await availability(
+      { deps: deps(), now: NOW, isTest },
+      DAY_RANGE,
+    );
+    if (result.status !== 'ok') throw new Error('expected slots');
+    return result.slots.map((slot) => slot.start);
+  }
+
+  beforeEach(() => {
+    secret = JSON.stringify({
+      ...JSON.parse(secret),
+      busy_calendar_ids: ['extra-a', 'extra-b'],
+    });
+  });
+
+  it('hides a slot that is busy in another calendar, with its buffer', async () => {
+    world.busy.set('extra-b', [
+      { start: TUESDAY_10, end: TUESDAY_10 + 1_800_000 },
+    ]);
+    const starts = await startsOn();
+    expect(starts).not.toContain(TUESDAY_10);
+    expect(starts).not.toContain(TUESDAY_10 + 1_800_000);
+    expect(starts).toContain(TUESDAY_10 + 3_600_000);
+    expect(world.freebusyItems.at(-1)).toEqual(ITEMS);
+  });
+
+  it('refuses a request for a slot that is busy in another calendar', async () => {
+    world.busy.set('extra-b', [
+      { start: TUESDAY_10, end: TUESDAY_10 + 1_800_000 },
+    ]);
+    expect(await ask()).toEqual({ status: 'rejected', reason: 'slot_taken' });
+  });
+
+  it('refuses a confirm when the slot went busy in another calendar meanwhile', async () => {
+    await ask();
+    world.busy.set('extra-a', [
+      { start: TUESDAY_10, end: TUESDAY_10 + 1_800_000 },
+    ]);
+    expect(await confirm(tokenFor())).toBe('taken');
+    expect(world.events).toEqual([]);
+  });
+
+  it('reads only the test calendar for a test booking', async () => {
+    world.busy.set('extra-b', [
+      { start: TUESDAY_10, end: TUESDAY_10 + 1_800_000 },
+    ]);
+    expect(await startsOn(true)).toContain(TUESDAY_10);
+    expect(world.freebusyItems.at(-1)).toEqual(['test-calendar']);
+  });
+
+  it('skips a calendar Google cannot find and logs its index only', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    world.busyErrors.set('extra-a', 'notFound');
+    world.busy.set('extra-b', [
+      { start: TUESDAY_10, end: TUESDAY_10 + 1_800_000 },
+    ]);
+    const starts = await startsOn();
+    expect(starts).not.toContain(TUESDAY_10);
+    expect(starts).toContain(TUESDAY_10 + 3_600_000);
+    expect(log).toHaveBeenCalledWith('booking: busy calendar error', {
+      index: 0,
+      reason: 'notFound',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/extra-/);
+    log.mockRestore();
+  });
+
+  it('fails closed when Google errors on another calendar', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    world.busyErrors.set('extra-b', 'internalError');
+    expect(
+      await availability({ deps: deps(), now: NOW, isTest: false }),
+    ).toEqual({ status: 'unavailable', reason: 'calendar_error' });
+    expect(log).toHaveBeenCalledWith('booking: calendar error', {
+      op: 'freebusy',
+      code: 'freebusy_internalError',
+    });
+    log.mockRestore();
+  });
+
+  it('asks for the main calendar alone without the field', async () => {
+    secret = JSON.stringify((await signingCredentials()).credentials);
+    await startsOn();
+    expect(world.freebusyItems.at(-1)).toEqual([MAIN]);
+  });
+
+  it('never shares a cache entry between the live and the test calendar', async () => {
+    secret = JSON.stringify({
+      ...JSON.parse(secret),
+      calendar_id: 'same-calendar',
+      test_calendar_id: 'same-calendar',
+    });
+    const scope = (isTest: boolean) => ({
+      deps: deps({ busyCacheMs: 60_000 }),
+      now: NOW,
+      isTest,
+    });
+    await availability(scope(false));
+    await availability(scope(true));
+    expect(world.freebusyItems).toEqual([
+      ['same-calendar', 'extra-a', 'extra-b'],
+      ['same-calendar'],
+    ]);
+  });
+
+  it('still caches busy time for the configured TTL', async () => {
+    const scope = (now: number) => ({
+      deps: deps({ busyCacheMs: 60_000 }),
+      now,
+      isTest: false,
+    });
+    await availability(scope(NOW));
+    await availability(scope(NOW + 30_000));
+    expect(world.freebusyItems).toEqual([ITEMS]);
+  });
+});
