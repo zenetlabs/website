@@ -778,14 +778,17 @@ export type BookPageContent = {
     legend: string;
     zones: Record<BookingZone, string>;
   };
+  steps: { label: string; time: string; details: string };
   picker: {
     legend: string;
     days: string;
     times: { one: string; other: string };
     required: string;
-    // The summary above the details: the chosen time, or none yet.
+    // The summary in each step: the chosen time, or none yet.
     chosen: string;
     none: string;
+    next: string;
+    change: string;
     weekdays: readonly [string, string, string, string, string, string, string];
     // Why a day cannot be picked, read with its date and shown as its tooltip.
     // `off` names the weekdays with calls: {days} is a range or a list.

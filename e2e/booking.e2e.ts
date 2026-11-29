@@ -13,6 +13,14 @@ import {
 } from '../src/lib/slots';
 import { availableSlots, bookingCalendar } from '../src/server/booking-slots';
 import {
+  continueToDetails,
+  dayOf,
+  detailsHeading,
+  door,
+  pickSlot,
+  toolReady,
+} from './booking-helpers';
+import {
   agentHeaders,
   cancelLinkIn,
   confirmLinkFor,
@@ -36,6 +44,7 @@ import {
   INVALID_CONFIRM,
   settleAnimations,
 } from './helpers';
+import { forceInteractiveTurnstile } from './turnstile-interactive';
 
 test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
 test.describe.configure({ mode: 'serial' });
@@ -43,12 +52,6 @@ test.describe.configure({ mode: 'serial' });
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 const DOOR = { en: '/contact?door=book', es: '/es/contacto?door=book' };
-
-// The booking tool is the contact page's book door; the message door's form
-// is in the page too, so lookups stay inside the book panel.
-function door(page: Page) {
-  return page.locator('#door-book');
-}
 
 async function fillBookingForm(
   page: Page,
@@ -74,12 +77,6 @@ async function fillBookingForm(
     )
     .fill(topic);
   await form.getByRole('checkbox').check();
-}
-
-// The tool hydrates once its own chunk is in, a moment after the page: its
-// form's fields are enabled from then on.
-async function toolReady(page: Page) {
-  await expect(door(page).getByLabel('Name')).toBeEnabled({ timeout: 15_000 });
 }
 
 function ownerDays(): Slot[][] {
@@ -118,24 +115,6 @@ async function slotValues(page: Page): Promise<string[]> {
         input instanceof HTMLInputElement ? [input.value] : [],
       ),
     );
-}
-
-// The calendar shows one day's times at a time: open the slot's day, then
-// press its time (the radios are visually hidden inside their labels).
-async function dayOf(page: Page, slot: string) {
-  return page
-    .locator(`input[name="slot"][value="${slot}"]`)
-    .evaluate((input) => input.closest('[data-day]')?.getAttribute('data-day'));
-}
-
-async function pickSlot(page: Page, slot: string) {
-  await page
-    .locator(`.cal-day[data-date="${await dayOf(page, slot)}"]`)
-    .click();
-  await page.locator(`label.time-chip:has(input[value="${slot}"])`).click();
-  await expect(
-    page.locator(`input[name="slot"][value="${slot}"]`),
-  ).toBeChecked();
 }
 
 async function bearerBook(
@@ -184,6 +163,9 @@ test.describe('without JavaScript', () => {
       form.locator('noscript a[href="mailto:hello@zenetlabs.com"]'),
     ).toBeVisible();
     await expect(form.getByLabel('Name')).toBeDisabled();
+    await expect(detailsHeading(form)).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Continue' })).toBeHidden();
+    await expect(door(page).locator('ol.booking-steps')).toBeHidden();
 
     await form.getByLabel('Your time zone').selectOption('Asia/Tokyo');
     await form.locator('noscript button').click();
@@ -313,6 +295,7 @@ async function requestOnPage(
   const es = path.startsWith('/es');
   await gotoHydrated(page, path);
   await pickSlot(page, slot);
+  await continueToDetails(page, es);
   await fillBookingForm(page, {
     name: '[TEST] Ada Lovelace',
     email,
@@ -359,7 +342,16 @@ test('a visitor requests by keyboard and gets the pending panel, an email and no
   await expect(
     page.locator(`input[name="slot"][value="${slot}"]`),
   ).toBeChecked();
-  await door(page).getByLabel('Name').focus();
+  // Enter on a time is Continue; focus lands on the details heading, then
+  // Change time, then the first field.
+  await page.keyboard.press('Enter');
+  await expect(detailsHeading(door(page))).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(
+    door(page).getByRole('button', { name: 'Change time' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(door(page).getByLabel('Name')).toBeFocused();
   await page.keyboard.type('[TEST] Ada Lovelace');
   await page.keyboard.press('Tab');
   await page.keyboard.type(email);
@@ -578,6 +570,7 @@ test('a filled honeypot shows the same pending panel and sends nothing', async (
         input.value = 'http://spam.example';
     });
   await pickSlot(page, slot);
+  await continueToDetails(page);
   await fillBookingForm(page, {
     name: '[TEST] Bot',
     email,
@@ -615,6 +608,7 @@ test('a slot taken meanwhile gives the alert, one refresh and keeps what was typ
   const radios = page.locator('input[name="slot"]');
   const before = await radios.count();
   await pickSlot(page, slot);
+  await continueToDetails(page);
   await fillBookingForm(page, {
     name: '[TEST] Late Visitor',
     email: uniqueEmail('late'),
@@ -628,15 +622,25 @@ test('a slot taken meanwhile gives the alert, one refresh and keeps what was typ
     if (call.url().includes('/api/book/slots')) refreshes.push(call.method());
   });
   await submit.click();
-  await expect(page.getByRole('alert')).toContainText(
-    'Someone just took that time.',
-  );
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Someone just took that time.');
+  await expect(alert).toBeFocused();
+  await expect(
+    door(page).locator('fieldset[data-booking-step="details"]'),
+  ).toBeHidden();
+  await expect(door(page).locator('.cal-months')).toBeVisible();
   await expect.poll(() => radios.count()).toBeLessThan(before);
   expect(refreshes).toEqual(['GET']);
   await expect(door(page).getByLabel('Name')).toHaveValue(
     '[TEST] Late Visitor',
   );
   expect(await slotValues(page)).not.toContain(slot);
+  await pickSlot(page, slotValue(dayAt(2), '14:00'));
+  await continueToDetails(page);
+  await expect(door(page).getByLabel('Name')).toHaveValue(
+    '[TEST] Late Visitor',
+  );
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('two parallel bookings of one slot give exactly one booked and one slot_taken', async ({
@@ -796,7 +800,13 @@ test('an old /book link with a time and a zone lands on the door with that time 
   await expect(
     page.locator(`input[name="slot"][value="${slot}"]`),
   ).toBeChecked();
-  await expect(page.getByText('Times in Tokyo').first()).toBeVisible();
+  await expect(detailsHeading(door(page))).toBeVisible();
+  await expect(
+    door(page).getByRole('button', { name: 'Change time' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Times in Tokyo').filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 for (const path of [DOOR.en, DOOR.es]) {
@@ -808,11 +818,106 @@ for (const path of [DOOR.en, DOOR.es]) {
       .first()
       .click();
     await settleAnimations(page);
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      .exclude('iframe[src*="challenges.cloudflare.com"]')
-      .analyze();
-    expect(results.violations).toEqual([]);
+    const axe = () =>
+      new AxeBuilder({ page })
+        .withTags(TAGS)
+        .exclude('iframe[src*="challenges.cloudflare.com"]')
+        .analyze();
+    expect((await axe()).violations).toEqual([]);
+    await continueToDetails(page, path === DOOR.es);
+    await settleAnimations(page);
+    expect((await axe()).violations).toEqual([]);
+  });
+}
+
+test('Turnstile loads only with the details step', async ({ page }) => {
+  const slot = slotValue(dayAt(2), '12:00');
+  const widget = page.locator('script[src*="challenges.cloudflare.com"]');
+  await gotoHydrated(page, DOOR.en);
+  await toolReady(page);
+  await pickSlot(page, slot);
+  await page.waitForTimeout(500);
+  await expect(widget).toHaveCount(0);
+  await continueToDetails(page);
+  await expect(widget).toHaveCount(1, { timeout: 15_000 });
+});
+
+test('Change time returns to the calendar with the time focused and the details kept', async ({
+  page,
+}) => {
+  const slot = slotValue(dayAt(2), '12:00');
+  await gotoHydrated(page, DOOR.en);
+  await toolReady(page);
+  await pickSlot(page, slot);
+  await continueToDetails(page);
+  await door(page).getByLabel('Name').fill('[TEST] Back And Forth');
+  await door(page).getByRole('checkbox').check();
+  await door(page).getByRole('button', { name: 'Change time' }).click();
+  await expect(
+    page.locator(`input[name="slot"][value="${slot}"]`),
+  ).toBeFocused();
+  await expect(door(page).locator('.cal-months')).toBeVisible();
+  await expect(
+    door(page).locator('ol[aria-label="Booking steps"] [aria-current="step"]'),
+  ).toHaveText('Time');
+  await door(page)
+    .getByRole('button', { name: 'Continue', exact: true })
+    .click();
+  await expect(door(page).getByLabel('Name')).toHaveValue(
+    '[TEST] Back And Forth',
+  );
+  await expect(door(page).getByRole('checkbox')).toBeChecked();
+});
+
+test('an interactive challenge waits in the details step', async ({ page }) => {
+  await forceInteractiveTurnstile(page);
+  const slot = slotValue(dayAt(2), '12:00');
+  await gotoHydrated(page, DOOR.en);
+  await toolReady(page);
+  await pickSlot(page, slot);
+  await continueToDetails(page);
+  const box = door(page).getByRole('button', {
+    name: 'Fake Turnstile checkbox',
+  });
+  await expect(box).toBeVisible({ timeout: 15_000 });
+  await expect(door(page).getByText('Tick the box to continue.')).toBeVisible();
+  await door(page).getByRole('button', { name: 'Change time' }).click();
+  await expect(box).toBeHidden();
+  await door(page)
+    .getByRole('button', { name: 'Continue', exact: true })
+    .click();
+  await expect(box).toBeVisible();
+});
+
+for (const [name, path] of [
+  ['en', DOOR.en],
+  ['es', DOOR.es],
+] as const) {
+  test(`${name}: at 390 the calendar starts in the first screen and, after Continue, so do the details`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoHydrated(page, path);
+    await toolReady(page);
+    await expect(door(page).locator('.cal-months')).toBeInViewport();
+    // The first full row of days (the month's second) ends inside the screen.
+    const rowBottom = await door(page)
+      .locator('.cal-month')
+      .first()
+      .locator('tbody tr')
+      .nth(1)
+      .evaluate((row) => row.getBoundingClientRect().bottom);
+    expect(rowBottom).toBeLessThanOrEqual(844);
+    await pickSlot(page, slotValue(dayAt(2), '12:00'));
+    await continueToDetails(page, name === 'es');
+    await expect(
+      door(page).getByRole('heading', {
+        name: name === 'es' ? 'Tus datos' : 'Your details',
+      }),
+    ).toBeInViewport();
+    await expect(
+      door(page).getByLabel(name === 'es' ? 'Nombre' : 'Name'),
+    ).toBeInViewport({ ratio: 1 });
   });
 }
 

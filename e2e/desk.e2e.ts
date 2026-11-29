@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { home as en } from '../src/content/en/home';
+import { detailsHeading, door } from './booking-helpers';
 import { test } from './fixtures';
 import {
   ASSISTANT_PUBLISHED,
@@ -62,6 +63,10 @@ test.describe('the desk slots', () => {
         `input[name="slot"][value="${new Date(start).toISOString()}"]`,
       ),
     ).toBeChecked({ timeout: 15_000 });
+    await expect(detailsHeading(door(page))).toBeVisible();
+    await expect(
+      door(page).getByRole('button', { name: 'Change time' }),
+    ).toBeVisible();
   });
 
   test('a failed fetch leaves one link to all times and no spinner', async ({

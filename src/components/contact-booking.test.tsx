@@ -107,7 +107,12 @@ describe('ContactBooking on the server', () => {
     expect(facts).toEqual(en.facts.map((fact) => fact.label));
     expect(container.textContent).toContain('S$4,000');
     expect(container.querySelector('table')).not.toBeNull();
-    expect(inkControls(container)).toHaveLength(1);
+    expect(
+      container.querySelectorAll('[data-booking-step][data-current] .bg-cta'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('[data-booking-step="time"] .facts'),
+    ).not.toBeNull();
     const forms = [...container.querySelectorAll('form')];
     expect(forms.map((form) => form.getAttribute('aria-label'))).toEqual([
       null,
@@ -148,6 +153,18 @@ describe('ContactBooking on the server', () => {
       `input[type="radio"][value="${new Date(PICKED).toISOString()}"]`,
     );
     expect(picked?.checked).toBe(true);
+    const details = container.querySelector(
+      'fieldset[data-booking-step="details"]',
+    );
+    expect(details).toHaveAttribute('data-current');
+    expect(
+      container.querySelector('fieldset[data-booking-step="time"]'),
+    ).not.toHaveAttribute('data-current');
+    expect(
+      [...container.querySelectorAll('button')].map(
+        (button) => button.textContent,
+      ),
+    ).not.toContain(en.picker.next);
   });
 
   const NO_TIMES: [string, BookAvailability, string][] = [

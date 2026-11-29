@@ -26,12 +26,15 @@ export const bookPage = {
     legend: 'Horas en {zone}',
     zones: zoneNames,
   },
+  steps: { label: 'Pasos de la reserva', time: 'Hora', details: 'Datos' },
   picker: {
     legend: 'Elige una hora',
     days: 'Elige un día',
     times: { one: '1 hora', other: '{n} horas' },
     required: 'Elige primero una hora.',
     chosen: 'Tu llamada',
+    next: 'Continuar',
+    change: 'Cambiar la hora',
     none: 'Aún no has elegido hora. Elige un día y después una hora.',
     weekdays: ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'],
     closed: {

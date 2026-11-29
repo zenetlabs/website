@@ -26,12 +26,15 @@ export const bookPage = {
     legend: 'Times in {zone}',
     zones: zoneNames,
   },
+  steps: { label: 'Booking steps', time: 'Time', details: 'Details' },
   picker: {
     legend: 'Pick a time',
     days: 'Pick a day',
     times: { one: '1 time', other: '{n} times' },
     required: 'Pick a time first.',
     chosen: 'Your call',
+    next: 'Continue',
+    change: 'Change time',
     none: 'No time picked yet. Pick a day, then a time.',
     weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     closed: {

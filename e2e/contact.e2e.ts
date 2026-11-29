@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { detailsHeading, door, pressContinue } from './booking-helpers';
 import { attemptsFor, sentFor, uniqueEmail } from './fakes';
 import { test } from './fixtures';
 import {
@@ -150,13 +151,21 @@ test('typed booking details survive a switch to the message door and back', asyn
 }) => {
   test.skip(!BOOKING_PUBLISHED, 'booking is not published in this build');
   await gotoHydrated(page, BOOK_PAIR.en);
-  const name = page.locator('#door-book').getByLabel('Name');
+  const book = door(page);
+  const name = book.getByLabel('Name');
+  await book.locator('.cal-day[data-status="open"]').first().click();
+  await book
+    .locator('[data-day]:not([hidden]) label.time-chip')
+    .first()
+    .click();
+  await pressContinue(page);
   await expect(name).toBeEnabled();
   await name.fill('Ada Lovelace');
   await openDoor(page, 'message');
   await page.locator('#door-message').getByLabel('Name').fill('Grace Hopper');
   await openDoor(page, 'book');
   await expect(name).toHaveValue('Ada Lovelace');
+  await expect(detailsHeading(book)).toBeVisible();
   await openDoor(page, 'message');
   await expect(page.locator('#door-message').getByLabel('Name')).toHaveValue(
     'Grace Hopper',

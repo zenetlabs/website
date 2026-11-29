@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingForm } from '@/components/booking-form';
 import { BOOKING_RULES } from '@/content/booking-rules';
 import { bookPage as en } from '@/content/en/book';
@@ -68,7 +68,10 @@ const CALENDAR = bookingCalendar(BOOKING_RULES, Date.UTC(2027, 0, 4, 8));
 const SLOT = SLOTS.find((slot) => slot.start === Date.UTC(2027, 0, 12, 9));
 const ISO = '2027-01-12T09:00:00.000Z';
 
-function renderForm(locale: 'en' | 'es' = 'en') {
+function renderForm(
+  locale: 'en' | 'es' = 'en',
+  preselect: number | null = null,
+) {
   return render(
     <BookingForm
       copy={locale === 'en' ? en : es}
@@ -77,7 +80,27 @@ function renderForm(locale: 'en' | 'es' = 'en') {
       serverZone="Asia/Singapore"
       slots={SLOTS}
       calendar={CALENDAR}
+      preselect={preselect}
+      facts={<p>facts</p>}
+      zoneSelect={<p>zone select</p>}
     />,
+  );
+}
+
+function step(name: 'time' | 'details') {
+  const found = document.querySelector(`fieldset[data-booking-step="${name}"]`);
+  if (!found) throw new Error(`no ${name} step`);
+  return found;
+}
+
+async function toDetails(
+  user: ReturnType<typeof userEvent.setup>,
+  locale: 'en' | 'es' = 'en',
+) {
+  await user.click(
+    screen.getByRole('button', {
+      name: locale === 'en' ? en.picker.next : es.picker.next,
+    }),
   );
 }
 
@@ -89,6 +112,7 @@ async function pick(user: ReturnType<typeof userEvent.setup>, time: string) {
 
 async function fillIn(user: ReturnType<typeof userEvent.setup>) {
   await pick(user, '5:00 pm');
+  await toDetails(user);
   await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
   await user.type(
     screen.getByLabelText('Email (the confirmation link goes here)'),
@@ -102,7 +126,12 @@ async function fillIn(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByText('solve challenge'));
 }
 
+const scrollIntoView = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView');
+
+afterAll(() => scrollIntoView.mockRestore());
+
 beforeEach(() => {
+  scrollIntoView.mockReset();
   state.hydrated = true;
   submitBooking.mockReset();
   track.mockReset();
@@ -120,7 +149,7 @@ describe('BookingForm', () => {
     expect(screen.getByText(en.picker.none)).toBeInTheDocument();
     await pick(user, '5:00 pm');
     expect(screen.getByText('Tuesday 12 January, 5:00 pm')).toBeInTheDocument();
-    expect(screen.getByText('Times in Singapore')).toBeInTheDocument();
+    expect(screen.getAllByText('Times in Singapore')).toHaveLength(2);
     expect(screen.getByLabelText('Name')).toBeRequired();
     expect(
       screen.getByLabelText('Email (the confirmation link goes here)'),
@@ -149,6 +178,7 @@ describe('BookingForm', () => {
     expect(submit).toBeEnabled();
     expect(screen.queryByText('solve challenge')).not.toBeInTheDocument();
     await pick(user, '5:00 pm');
+    await toDetails(user);
     await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
     await user.type(
       screen.getByLabelText('Email (the confirmation link goes here)'),
@@ -172,25 +202,18 @@ describe('BookingForm', () => {
     );
   });
 
-  it('asks for a time first when none is picked', async () => {
+  it('asks for a time first when Continue is pressed with none picked', async () => {
     const user = userEvent.setup();
     renderForm();
-    await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
-    await user.type(
-      screen.getByLabelText('Email (the confirmation link goes here)'),
-      'ada@example.com',
-    );
-    await user.type(
-      screen.getByLabelText('What would you like to talk about?'),
-      'Automate our inbox triage.',
-    );
-    await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Request this time' }));
+    await screen.findAllByRole('radio', { hidden: true });
+    await toDetails(user);
     expect(screen.getByRole('alert')).toHaveTextContent(en.picker.required);
     expect(document.activeElement).toHaveAttribute('name', 'slot');
     expect(document.activeElement?.closest('[data-day]')).not.toHaveAttribute(
       'hidden',
     );
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(step('details')).not.toHaveAttribute('data-current');
     expect(submitBooking).not.toHaveBeenCalled();
   });
 
@@ -198,6 +221,7 @@ describe('BookingForm', () => {
     const user = userEvent.setup();
     renderForm();
     await pick(user, '5:00 pm');
+    await toDetails(user);
     await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
     await user.type(
       screen.getByLabelText('Email (the confirmation link goes here)'),
@@ -328,6 +352,7 @@ describe('BookingForm', () => {
     const user = userEvent.setup();
     renderForm('es');
     await pick(user, '17:00');
+    await toDetails(user, 'es');
     await user.type(screen.getByLabelText('Nombre'), 'Ada');
     await user.type(
       screen.getByLabelText(
@@ -484,10 +509,220 @@ describe('BookingForm', () => {
   it('turns a Turnstile error into the captcha alert', async () => {
     const user = userEvent.setup();
     renderForm();
-    await user.click(screen.getByLabelText('Name'));
+    await pick(user, '5:00 pm');
+    await toDetails(user);
     await user.click(await screen.findByText('break challenge'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The security check failed.',
     );
+  });
+
+  it('shows the time step first, with Continue its one ink button and the steps marked', async () => {
+    renderForm();
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(step('details')).not.toHaveAttribute('data-current');
+    const inks = step('time').querySelectorAll('.bg-cta');
+    expect(inks).toHaveLength(1);
+    expect(inks[0]).toHaveTextContent(en.picker.next);
+    const list = screen.getByRole('list', { name: en.steps.label });
+    const current = list.querySelectorAll('[aria-current="step"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveTextContent(en.steps.time);
+    expect(screen.getByRole('group', { name: en.picker.legend })).toBe(
+      step('time'),
+    );
+  });
+
+  it('moves to the details on Continue: heading focused, steps scrolled into view', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await pick(user, '5:00 pm');
+    await toDetails(user);
+    expect(step('details')).toHaveAttribute('data-current');
+    expect(step('time')).not.toHaveAttribute('data-current');
+    expect(
+      screen.getByRole('heading', { name: en.form.details }),
+    ).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest',
+      behavior: 'instant',
+    });
+    const list = screen.getByRole('list', { name: en.steps.label });
+    expect(scrollIntoView.mock.contexts[0]).toBe(list);
+    expect(list.querySelector('[aria-current="step"]')).toHaveTextContent(
+      en.steps.details,
+    );
+    expect(screen.queryByRole('button', { name: en.picker.next })).toBeNull();
+  });
+
+  it('loads Turnstile with the details step, not with the calendar', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await pick(user, '5:00 pm');
+    expect(screen.queryByText('solve challenge')).not.toBeInTheDocument();
+    await toDetails(user);
+    expect(await screen.findByText('solve challenge')).toBeInTheDocument();
+  });
+
+  it('goes back with Change time to the checked time and keeps the typed details', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: en.picker.change }));
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(step('details')).not.toHaveAttribute('data-current');
+    const checked = document.querySelector('input[name="slot"]:checked');
+    expect(checked).toHaveFocus();
+    expect(screen.getByLabelText('Name')).toHaveValue('Ada Lovelace');
+    expect(
+      screen.getByLabelText('What would you like to talk about?'),
+    ).toHaveValue('Automate our inbox triage.');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    await toDetails(user);
+    expect(step('details')).toHaveAttribute('data-current');
+    expect(screen.getByLabelText('Name')).toHaveValue('Ada Lovelace');
+  });
+
+  it.each([
+    ['slot_taken', 'Someone just took that time.'],
+    ['day_full', 'That day is now fully booked.'],
+  ])(
+    'returns to the time step on %s with the alert focused, one refresh and the details kept',
+    async (reason, text) => {
+      submitBooking.mockResolvedValue({ kind: 'rejected', reason });
+      fetchBookAvailability.mockResolvedValue({
+        status: 'ok',
+        slots: SLOTS,
+        calendar: CALENDAR,
+      });
+      const user = userEvent.setup();
+      renderForm();
+      await fillIn(user);
+      await user.click(
+        screen.getByRole('button', { name: 'Request this time' }),
+      );
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(text);
+      expect(alert).toHaveFocus();
+      expect(step('time')).toContainElement(alert);
+      expect(step('time')).toHaveAttribute('data-current');
+      expect(step('details')).not.toHaveAttribute('data-current');
+      await waitFor(() =>
+        expect(fetchBookAvailability).toHaveBeenCalledTimes(1),
+      );
+      expect(screen.getByLabelText('Name')).toHaveValue('Ada Lovelace');
+      await toDetails(user);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(step('details')).toHaveAttribute('data-current');
+    },
+  );
+
+  it.each([
+    [{ kind: 'rejected', reason: 'limit' }],
+    [{ kind: 'rejected', reason: 'email_not_accepted' }],
+    [{ kind: 'failed', error: 'captcha' }],
+  ])('stays on the details step for %j', async (outcome) => {
+    submitBooking.mockResolvedValue(outcome);
+    const user = userEvent.setup();
+    renderForm();
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Request this time' }));
+    const alert = await screen.findByRole('alert');
+    expect(step('details')).toContainElement(alert);
+    expect(step('details')).toHaveAttribute('data-current');
+    expect(step('time')).not.toHaveAttribute('data-current');
+  });
+
+  it('opens on the details with Change time when a time is preselected, and sends it', async () => {
+    submitBooking.mockResolvedValue({ kind: 'rejected', reason: 'limit' });
+    const user = userEvent.setup();
+    renderForm('en', Date.parse(ISO));
+    expect(step('details')).toHaveAttribute('data-current');
+    expect(step('time')).not.toHaveAttribute('data-current');
+    expect(
+      screen.getByRole('button', { name: en.picker.change }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.picker.next })).toBeNull();
+    await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
+    await user.type(
+      screen.getByLabelText('Email (the confirmation link goes here)'),
+      'ada@example.com',
+    );
+    await user.type(
+      screen.getByLabelText('What would you like to talk about?'),
+      'Automate our inbox triage.',
+    );
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(await screen.findByText('solve challenge'));
+    await user.click(screen.getByRole('button', { name: 'Request this time' }));
+    await waitFor(() =>
+      expect(submitBooking).toHaveBeenCalledWith(
+        expect.objectContaining({ slot: ISO }),
+      ),
+    );
+  });
+
+  it('opens on the time step when the preselected time is not in the list, and a pick stays there', async () => {
+    const user = userEvent.setup();
+    renderForm('en', Date.UTC(2020, 0, 1));
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(step('details')).not.toHaveAttribute('data-current');
+    await pick(user, '5:00 pm');
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(step('details')).not.toHaveAttribute('data-current');
+  });
+
+  it('does not start the check from Change time', async () => {
+    const user = userEvent.setup();
+    renderForm('en', Date.parse(ISO));
+    expect(screen.queryByText('solve challenge')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.picker.change }));
+    expect(step('time')).toHaveAttribute('data-current');
+    expect(screen.queryByText('solve challenge')).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed check on Continue, and clears the taken alert', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await pick(user, '5:00 pm');
+    await toDetails(user);
+    await user.click(await screen.findByText('break challenge'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The security check failed.',
+    );
+    await user.click(screen.getByRole('button', { name: en.picker.change }));
+    await toDetails(user);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The security check failed.',
+    );
+  });
+
+  it('never stacks "pick a time first" on the taken alert', async () => {
+    submitBooking.mockResolvedValue({ kind: 'rejected', reason: 'slot_taken' });
+    fetchBookAvailability.mockResolvedValue({
+      status: 'ok',
+      slots: SLOTS,
+      calendar: CALENDAR,
+    });
+    const user = userEvent.setup();
+    renderForm();
+    await toDetails(user);
+    expect(screen.getByRole('alert')).toHaveTextContent(en.picker.required);
+    await pick(user, '5:00 pm');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await toDetails(user);
+    await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
+    await user.type(
+      screen.getByLabelText('Email (the confirmation link goes here)'),
+      'ada@example.com',
+    );
+    await user.type(
+      screen.getByLabelText('What would you like to talk about?'),
+      'Automate our inbox triage.',
+    );
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(await screen.findByText('solve challenge'));
+    await user.click(screen.getByRole('button', { name: 'Request this time' }));
+    expect(await screen.findAllByRole('alert')).toHaveLength(1);
   });
 });

@@ -16,7 +16,6 @@ import type { Locale } from '@/lib/i18n';
 import { pagePath } from '@/lib/page-registry';
 import { PUBLIC_EMAIL } from '@/lib/site';
 import { canonicalZone } from '@/lib/slots';
-import { zoneLabel } from '@/lib/zone-label';
 
 // Below md the card shows duration, where and cost in one line.
 function phoneFact(fact: { id: string; value: string }) {
@@ -95,41 +94,8 @@ export function ContactBooking({
   }
 
   return (
-    <div data-booking="open" className={`${BOOKING_CARD} grid gap-6`}>
+    <div data-booking="open" className={`${BOOKING_CARD} grid gap-4 md:gap-6`}>
       <BookingPerson locale={locale} />
-      <FactList
-        facts={copy.facts.map((fact) => ({
-          ...fact,
-          value: fact.value.replace('{diagnostic}', diagnostic),
-          phone: phoneFact(fact),
-        }))}
-      />
-      <div className="book-head">
-        <div>
-          <h2 className={H3}>{copy.picker.legend}</h2>
-          <p className="mt-1 text-ui-s text-muted-fg">
-            {copy.zone.legend.replace('{zone}', zoneLabel(copy.zone, zone))}
-          </p>
-        </div>
-        <ZoneSelect
-          zone={zone}
-          action={pagePath(locale, 'contact')}
-          hidden={{ door: 'book' }}
-          copy={copy.zone}
-          // Only the zone: a door opened in the page already holds its times,
-          // and `door` in the URL would load them again. Without JavaScript the
-          // form sends `door=book`.
-          onChange={(next) =>
-            router.navigate({
-              from: '/{-$locale}/contact',
-              to: '.',
-              search: (previous) => ({ ...previous, tz: next }),
-              replace: true,
-              resetScroll: false,
-            })
-          }
-        />
-      </div>
       <BookingForm
         copy={copy}
         locale={locale}
@@ -138,6 +104,35 @@ export function ContactBooking({
         slots={availability.slots}
         calendar={availability.calendar}
         preselect={slot}
+        facts={
+          <FactList
+            facts={copy.facts.map((fact) => ({
+              ...fact,
+              value: fact.value.replace('{diagnostic}', diagnostic),
+              phone: phoneFact(fact),
+            }))}
+          />
+        }
+        zoneSelect={
+          <ZoneSelect
+            zone={zone}
+            action={pagePath(locale, 'contact')}
+            hidden={{ door: 'book' }}
+            copy={copy.zone}
+            // Only the zone: a door opened in the page already holds its times,
+            // and `door` in the URL would load them again. Without JavaScript the
+            // form sends `door=book`.
+            onChange={(next) =>
+              router.navigate({
+                from: '/{-$locale}/contact',
+                to: '.',
+                search: (previous) => ({ ...previous, tz: next }),
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        }
       />
     </div>
   );
