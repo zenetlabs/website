@@ -11,6 +11,7 @@ import {
   EMPTY,
   ensureLocale,
   fail,
+  holdTime,
   resetChat,
   type SendContext,
   send,
@@ -20,7 +21,8 @@ import { contactDoorAsk } from '@/lib/contact-door';
 
 const postChat = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/chat-client', () => ({ postChat }));
+const postHold = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/chat-client', () => ({ postChat, postHold }));
 vi.mock('@/lib/track', () => ({ track }));
 
 const ID = '5f0c2a52-6f4e-4a6c-9d4e-0b1d7b3b0a11';
@@ -68,6 +70,39 @@ describe('applyEvent', () => {
     ]);
     expect(state.items[1]).toMatchObject({ message: 'Sync Xero and Shopify.' });
     expect(state.draft).toBeNull();
+  });
+
+  it('drops the chips for the details shown back and settles them after the reply', () => {
+    const slot = '2027-01-11T08:00:00.000Z';
+    const held = reduce([
+      { t: 'slots', zone: 'UTC', starts: [Date.parse(slot)] },
+      { t: 'text', v: 'Is everything right?' },
+      {
+        t: 'read_back',
+        id: '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+        slot,
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+        company: null,
+      },
+    ]);
+    expect(held.slots).toBeNull();
+    const state = applyEvent(held, { t: 'done', remaining: 10 });
+    expect(state.items.map((item) => item.kind)).toEqual([
+      'assistant',
+      'readBack',
+    ]);
+    expect(state.items[1]).toMatchObject({
+      readBack: {
+        id: '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+        slot,
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+        company: null,
+      },
+    });
+    expect(state.readBack).toBeNull();
+    expect(state.liveReadBack).toBe('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d');
   });
 
   it('forgets an unsettled draft when the next message starts', () => {
@@ -448,5 +483,88 @@ describe('resetting', () => {
     expect(state().items).toEqual([{ id: 1, kind: 'notice', text: 'Booked.' }]);
     dismissProposal();
     expect(state().proposal).toBeNull();
+  });
+});
+
+describe('holdTime', () => {
+  const slot = '2027-01-11T08:00:00.000Z';
+  async function shown() {
+    resetChat('en');
+    postChat.mockResolvedValueOnce(
+      ok(
+        { t: 'session', id: ID },
+        { t: 'text', v: 'Press the button if it looks right.' },
+        {
+          t: 'read_back',
+          id: '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+          slot,
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          company: null,
+        },
+        { t: 'done', remaining: 18 },
+      ),
+    );
+    await send('My name is Ada Lovelace, ada@example.com', context());
+  }
+
+  beforeEach(() => {
+    postHold.mockReset();
+    track.mockReset();
+  });
+
+  it('holds once: the held notice, one book_request, and no second press', async () => {
+    await shown();
+    postHold.mockResolvedValue({ kind: 'held', repeated: false });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toEqual({
+      kind: 'held',
+      repeated: false,
+    });
+    expect(postHold).toHaveBeenCalledWith(
+      ID,
+      '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+    );
+    expect(track).toHaveBeenCalledWith('book_request');
+    const { result } = renderHook(() => useChatState());
+    expect(result.current.items.filter((item) => item.kind === 'held')).toEqual(
+      [expect.objectContaining({ slot })],
+    );
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toBeNull();
+    expect(postHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the button after a transient failure, and links the booking page when the conversation expired', async () => {
+    await shown();
+    postHold.mockResolvedValueOnce({ kind: 'retry' });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toEqual({
+      kind: 'retry',
+    });
+    const { result } = renderHook(() => useChatState());
+    expect(result.current.liveReadBack).toBe(
+      '0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+    );
+    expect(result.current.hold).toBe('idle');
+    postHold.mockResolvedValueOnce({ kind: 'expired' });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toEqual({
+      kind: 'expired',
+    });
+    const { result: after } = renderHook(() => useChatState());
+    expect(after.current.liveReadBack).toBeNull();
+    expect(after.current.items.at(-1)).toMatchObject({ kind: 'expired' });
+  });
+
+  it('retires the button after a refusal, keeps it after a network error, and ignores an old id', async () => {
+    await shown();
+    expect(await holdTime('11111111-2222-4333-8444-555555555555')).toBeNull();
+    postHold.mockResolvedValueOnce({ kind: 'error' });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toEqual({
+      kind: 'error',
+    });
+    postHold.mockResolvedValueOnce({ kind: 'disposable' });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toEqual({
+      kind: 'disposable',
+    });
+    expect(await holdTime('0b9a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d')).toBeNull();
+    expect(track).not.toHaveBeenCalledWith('book_request');
   });
 });

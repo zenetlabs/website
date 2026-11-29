@@ -144,11 +144,15 @@ async function supportedModels(call, log) {
 function checkModels(file, models) {
   if (models === null) return;
   for (const { config } of file.agents) {
-    const llm = config?.conversation_config?.agent?.prompt?.llm;
-    if (typeof llm === 'string' && !models.has(llm)) {
-      throw new Error(
-        `Model "${llm}" of ${config.name} is not in ElevenLabs' supported list; change VOICE_SETTINGS.llm and regenerate the file`,
-      );
+    const prompt = config?.conversation_config?.agent?.prompt;
+    const backups = prompt?.backup_llm_config?.order;
+    const used = [prompt?.llm, ...(Array.isArray(backups) ? backups : [])];
+    for (const llm of used) {
+      if (typeof llm === 'string' && !models.has(llm)) {
+        throw new Error(
+          `Model "${llm}" of ${config.name} is not in ElevenLabs' supported list; change VOICE_SETTINGS.llm or backupLlms and regenerate the file`,
+        );
+      }
     }
   }
 }

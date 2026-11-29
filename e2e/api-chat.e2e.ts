@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { ORIGIN } from './fakes';
 import { test } from './fixtures';
-import { ASSISTANT_PUBLISHED } from './helpers';
+import { ASSISTANT_PUBLISHED, bookingDays } from './helpers';
 
 const GOOD = {
   locale: 'en',
@@ -107,5 +107,57 @@ test.describe('contract', () => {
       .map((line) => JSON.parse(line));
     expect(lines[0]).toMatchObject({ t: 'session' });
     expect(lines.at(-1)).toEqual({ t: 'done', remaining: 19 });
+  });
+
+  test('shows the details back with a button id, holds nothing from a message, and the button holds the time once', async ({
+    request,
+  }) => {
+    const turn = async (data: Record<string, unknown>) => {
+      const response = await request.post('/api/chat', {
+        data,
+        headers: { Origin: ORIGIN },
+      });
+      expect(response.status()).toBe(200);
+      return (await response.text())
+        .trim()
+        .split('\n')
+        .map((line): { t: string; id?: string } => JSON.parse(line));
+    };
+    const pressHold = async (body: unknown) => {
+      const response = await request.post('/api/book/chat', {
+        data: body,
+        headers: { Origin: ORIGIN },
+      });
+      return { status: response.status(), body: await response.json() };
+    };
+    const day = bookingDays().spare.at(-1);
+    if (day === undefined) throw new Error('no spare booking day');
+    const first = await turn({
+      ...GOOD,
+      message: `What times are free on ${day}?`,
+    });
+    const sessionId = first[0]?.id;
+    const { turnstileToken: _token, ...rest } = GOOD;
+    const email = `api-chat-${Date.now()}@example.com`;
+    const details = await turn({
+      ...rest,
+      sessionId,
+      message: `My name is [TEST] Ada Lovelace, ${email}`,
+    });
+    const shown = details.find((line) => line.t === 'read_back');
+    expect(shown?.id).toMatch(/^[0-9a-f-]{36}$/);
+    await turn({ ...rest, sessionId, message: 'yes, hold it' });
+    const forged = await pressHold({
+      sessionId,
+      readBackId: '11111111-2222-4333-8444-555555555555',
+    });
+    expect(forged.status).toBe(409);
+    const held = await pressHold({ sessionId, readBackId: shown?.id });
+    expect(held).toMatchObject({
+      status: 200,
+      body: { ok: true, result: { status: 'pending' } },
+    });
+    const again = await pressHold({ sessionId, readBackId: shown?.id });
+    expect(again.body).toMatchObject({ ok: true, repeated: true });
   });
 });

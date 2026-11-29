@@ -6,6 +6,7 @@ import type { Proposal } from '@/lib/chat-events';
 import { zonedDay } from '@/lib/slot-format';
 import { clearBusyCache } from '@/server/booking';
 import {
+  type BookingDetails,
   type ChatTool,
   type ChatToolContext,
   chatToolNames,
@@ -31,6 +32,7 @@ let secret: string;
 let navigated: NavigateEvent[];
 let proposals: Proposal[];
 let drafts: string[];
+let readBacks: Array<{ details: BookingDetails; topic: string }>;
 
 function context(overrides: Partial<ChatToolContext> = {}): ChatToolContext {
   return {
@@ -53,6 +55,10 @@ function context(overrides: Partial<ChatToolContext> = {}): ChatToolContext {
       drafts.push(message);
       return 'shown';
     },
+    formAsked: true,
+    visitorEmails: new Set(['ada@example.com']),
+    held: false,
+    onReadBack: (readBack) => readBacks.push(readBack),
     ...overrides,
   };
 }
@@ -98,6 +104,7 @@ beforeEach(async () => {
   navigated = [];
   proposals = [];
   drafts = [];
+  readBacks = [];
   secret = JSON.stringify((await signingCredentials()).credentials);
   clearTokenCache();
   clearBusyCache();
@@ -159,12 +166,15 @@ describe('what the model is shown', () => {
     expect(text).not.toContain('timeZone');
   });
 
-  it('proposes a booking from a slot and a topic only: no name, email or company', () => {
+  it('books from a slot and a topic, with the name, email and company optional; never consent or a token', () => {
     const { book_meeting: book } = chatTools(context());
-    const text = JSON.stringify(book && z.toJSONSchema(book.inputSchema));
+    const schema = book && z.toJSONSchema(book.inputSchema);
+    const text = JSON.stringify(schema);
     expect(text).toContain('slot');
     expect(text).toContain('topic');
-    expect(text).not.toMatch(/name|email|company|turnstile|consent/);
+    expect(text).toContain('email');
+    expect(schema).toMatchObject({ required: ['slot', 'topic'] });
+    expect(text).not.toMatch(/turnstile|consent|confirmed/);
   });
 
   it('describes the tools in the language of the page', () => {
@@ -711,5 +721,168 @@ describe('get_page and search_site in chat', () => {
     const tools = chatTools(context());
     const found = await run(tools, 'search_site', { query: 'whatsapp' });
     expect(JSON.stringify(found)).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe('book_meeting in the conversation', () => {
+  const SLOT = '2027-01-12T09:00:00.000Z';
+  const DETAILS = {
+    slot: SLOT,
+    topic: 'Automate our inbox triage',
+    name: 'Ada Lovelace',
+    email: 'Ada@Example.com',
+  };
+  const SHOWN: BookingDetails = {
+    slot: SLOT,
+    name: 'Ada Lovelace',
+    email: 'ada@example.com',
+    company: null,
+  };
+  const user = (text: string): ModelMessage => ({
+    role: 'user',
+    content: text,
+  });
+  const rows = async () =>
+    (await DB.prepare('SELECT COUNT(*) AS n FROM bookings').first())?.n;
+
+  it('shows the details back for the button and holds nothing', async () => {
+    const result = await run(
+      chatTools(context({ timeZone: 'Asia/Singapore' })),
+      'book_meeting',
+      DETAILS,
+      [user('book me'), ...offered(SLOT)],
+    );
+    expect(result).toEqual({
+      status: 'read_back',
+      ...SHOWN,
+      label: 'Tuesday 12 January, 5:00 pm',
+      held: false,
+    });
+    expect(readBacks).toEqual([
+      { details: SHOWN, topic: 'Automate our inbox triage' },
+    ]);
+    expect(await rows()).toBe(0);
+    await Promise.allSettled(background);
+    expect(world.sent).toEqual([]);
+  });
+
+  it('takes only an address the visitor typed: a silently fixed typo or an invented one is refused', async () => {
+    const typed = context({ visitorEmails: new Set(['ada@gmial.com']) });
+    for (const email of ['ada@gmail.com', 'someone@example.org']) {
+      expect(
+        await run(chatTools(typed), 'book_meeting', { ...DETAILS, email }, [
+          user('book me'),
+          ...offered(SLOT),
+        ]),
+        email,
+      ).toMatchObject({ status: 'invalid_input', invalid: ['email'] });
+    }
+    expect(readBacks).toEqual([]);
+    expect(
+      await run(
+        chatTools(typed),
+        'book_meeting',
+        { ...DETAILS, email: 'Ada@GMIAL.com' },
+        [user('book me'), ...offered(SLOT)],
+      ),
+    ).toMatchObject({ status: 'read_back', email: 'ada@gmial.com' });
+  });
+
+  it('shows nothing back once a time was held from the conversation', async () => {
+    expect(
+      await run(chatTools(context({ held: true })), 'book_meeting', DETAILS, [
+        user('book me'),
+        ...offered(SLOT),
+      ]),
+    ).toMatchObject({ status: 'rejected', reason: 'already_held' });
+    expect(readBacks).toEqual([]);
+  });
+
+  it('never holds, even for the same details after a "yes"', async () => {
+    const history: ModelMessage[] = [
+      user('book me'),
+      ...offered(SLOT),
+      {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: 'r',
+            toolName: 'book_meeting',
+            output: {
+              type: 'json',
+              value: { status: 'read_back', ...SHOWN, label: 'x' },
+            },
+          },
+        ],
+      },
+      user('yes, hold it'),
+    ];
+    const result = await run(
+      chatTools(context()),
+      'book_meeting',
+      DETAILS,
+      history,
+    );
+    expect(result).toMatchObject({ status: 'read_back', held: false });
+    expect(await rows()).toBe(0);
+    await Promise.allSettled(background);
+    expect(world.sent).toEqual([]);
+  });
+
+  it('opens the card only for a visitor who asked for a form', async () => {
+    const proposal = { slot: SLOT, topic: 'Automate our inbox triage' };
+    expect(
+      await run(
+        chatTools(context({ formAsked: false })),
+        'book_meeting',
+        proposal,
+        offered(SLOT),
+      ),
+    ).toMatchObject({ status: 'invalid_input', missing: 'details' });
+    expect(proposals).toEqual([]);
+    expect(
+      await run(chatTools(context()), 'book_meeting', proposal, offered(SLOT)),
+    ).toEqual({ status: 'awaiting_confirmation' });
+  });
+
+  it('asks for the missing name or email, and refuses a malformed one', async () => {
+    const tools = chatTools(context());
+    expect(
+      await run(
+        tools,
+        'book_meeting',
+        { ...DETAILS, name: ' ' },
+        offered(SLOT),
+      ),
+    ).toEqual({ status: 'invalid_input', missing: 'name' });
+    expect(
+      await run(
+        tools,
+        'book_meeting',
+        { ...DETAILS, email: '' },
+        offered(SLOT),
+      ),
+    ).toEqual({ status: 'invalid_input', missing: 'email' });
+    expect(
+      await run(
+        tools,
+        'book_meeting',
+        { ...DETAILS, email: 'ada@example' },
+        offered(SLOT),
+      ),
+    ).toEqual({ status: 'invalid_input', invalid: ['email'] });
+    expect(readBacks).toEqual([]);
+  });
+
+  it('checks the slot before any read-back', async () => {
+    const result = await run(
+      chatTools(context()),
+      'book_meeting',
+      { ...DETAILS, slot: '2027-01-09T10:00:00+09:00' },
+      [user('book me')],
+    );
+    expect(result).toMatchObject({ status: 'invalid_slot' });
+    expect(readBacks).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import { fakeChatModel } from '@/server/chat/fake-model';
 import { PRICE_FALLBACK, REFUSAL, UNKNOWN_FALLBACK } from '@/server/chat/guard';
 import { type ChatDeps, handleChatPost } from '@/server/chat/handler';
 import { clearTokenCache } from '@/server/google-auth';
+import { CONSENT_VERSION } from '@/server/lead-fields';
 import {
   bookingDeps,
   newWorld,
@@ -507,7 +508,7 @@ describe('the stream', () => {
   });
 
   it('proposes a booking only for a slot check_availability returned', async () => {
-    const { list } = await start('I want to book a call');
+    const { list } = await start('I want to book a call, in a form');
     // The early slots event is dropped by the panel once the proposal lands.
     expect(list.map((event) => event.t)).toEqual([
       'session',
@@ -626,7 +627,7 @@ describe('the stream', () => {
         }),
       say('Or Tuesday 5 January at 3:17 am. '),
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     expect(list.some((event) => event.t === 'confirm_booking')).toBe(true);
     expect(textOf(list)).toMatch(
       /^I can't confirm that time; .* The nearest free ones are: /,
@@ -645,7 +646,7 @@ describe('the stream', () => {
         }),
       say('Booked.'),
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     const kinds = list.map((event) => event.t);
     expect(textOf(list)).toBe(
       'The free times I have are shown below; pick the one that suits you. ',
@@ -669,7 +670,7 @@ describe('the stream', () => {
         }),
       say('Confirm it below.'),
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     const kinds = list.map((event) => event.t);
     expect(kinds.lastIndexOf('slots')).toBeLessThan(
       kinds.indexOf('confirm_booking'),
@@ -685,7 +686,7 @@ describe('the stream', () => {
         'The free times are below.',
       ),
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     expect(textOf(list)).toBe(
       'The free times I have are shown below; pick the one that suits you. The call takes 30 minutes. ',
     );
@@ -702,7 +703,7 @@ describe('the stream', () => {
     model = scripted(call('check_availability', {}), (prompt) =>
       say(`I can offer ${label(prompt)}. `, 'Shall I hold it?'),
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     expect(textOf(list)).toMatch(
       /^I can offer \w+day \d+ January, \d+:\d\d [ap]m\. Shall I hold it\?$/,
     );
@@ -713,7 +714,7 @@ describe('the stream', () => {
 
   it('sends the slots right after the tool result, before any text, as the union of the turn (max 8)', async () => {
     model = scripted(call('check_availability', {}), say('Here they are.'));
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     const kinds = list.map((event) => event.t);
     expect(kinds.indexOf('slots')).toBeGreaterThan(kinds.indexOf('tool'));
     expect(kinds.indexOf('slots')).toBeLessThan(kinds.indexOf('text'));
@@ -733,7 +734,7 @@ describe('the stream', () => {
         return say('Here they are.');
       },
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     const sent = list.flatMap((event) =>
       event.t === 'slots' ? [event.starts] : [],
     );
@@ -767,7 +768,7 @@ describe('the stream', () => {
         return say('That day is full; the nearest free times are below.');
       },
     );
-    const { list } = await start('a call please');
+    const { list } = await start('a call please, in a form');
     expect(seen).toContain('no_free_times');
     const slots = list.find((event) => event.t === 'slots');
     expect(slots?.t === 'slots' && slots.starts.length).toBeGreaterThan(0);
@@ -775,7 +776,7 @@ describe('the stream', () => {
 
   it('sends no slots for times an earlier turn returned', async () => {
     model = scripted(call('check_availability', {}), say('Here they are.'));
-    const { id } = await start('a call please');
+    const { id } = await start('a call please, in a form');
     model = scripted(say('Any of them works.'));
     const list = await events(await later(id, 'thanks'));
     expect(list.some((event) => event.t === 'slots')).toBe(false);
@@ -794,7 +795,7 @@ describe('the stream', () => {
     const label = (prompt: unknown) =>
       /"label":"([^"]+)"/.exec(JSON.stringify(prompt))?.[1] ?? 'none';
     model = scripted(call('check_availability', {}), say('Here they are.'));
-    const { id } = await start('a call please');
+    const { id } = await start('a call please, in a form');
     model = scripted((prompt) => say(`Then ${label(prompt)} it is.`));
     const list = await events(await later(id, 'the first one'));
     expect(textOf(list)).toMatch(/^Then \w+day \d+ January, /);
@@ -972,7 +973,7 @@ describe('the stream', () => {
       toolName: 'check_availability',
     });
     model = scripted(call('check_availability', {}), say('Here they are.'));
-    const { id } = await start('a call please');
+    const { id } = await start('a call please, in a form');
     const next = scripted(say('Done.'));
     model = next;
     await events(await later(id, 'book a call at the first one'));
@@ -1081,7 +1082,10 @@ describe('the stream', () => {
         say('Fill in your details in the card below.'),
       );
       const list = await events(
-        await later(id, 'Sorry, I made a mistake, I meant Tuesday.'),
+        await later(
+          id,
+          "Sorry, I made a mistake, I meant Tuesday. I'll use the form.",
+        ),
       );
       const card = list.find((event) => event.t === 'confirm_booking');
       expect(card).toBeDefined();
@@ -1113,7 +1117,7 @@ describe('the stream', () => {
         }),
         say('That time is not free; the free times that day are below.'),
       );
-      const { list } = await start('a call please');
+      const { list } = await start('a call please, in a form');
       const chips = list.filter((event) => event.t === 'slots');
       expect(chips).toHaveLength(2);
       const last = chips.at(-1);
@@ -1189,7 +1193,7 @@ describe('the stream', () => {
           }),
         say('Fill in the card below.'),
       );
-      const { id, list } = await start('a call please');
+      const { id, list } = await start('a call please, in a form');
       expect(list.some((event) => event.t === 'confirm_booking')).toBe(true);
       for (const message of [
         'Great, talk to you on Tuesday!',
@@ -1747,13 +1751,13 @@ describe('the stream', () => {
     expect(spy.doStreamCalls[3]?.toolChoice).toEqual({ type: 'none' });
   });
 
-  it('bounds the answer to 600 tokens at temperature 0.2', async () => {
+  it('bounds the answer to 600 tokens at the model temperature (glm 0.5)', async () => {
     const spy = scripted(say('Ok.'));
     model = spy;
     await start();
     expect(spy.doStreamCalls[0]).toMatchObject({
       maxOutputTokens: 600,
-      temperature: 0.2,
+      temperature: 0.5,
     });
   });
 
@@ -1925,6 +1929,31 @@ describe('contact draft and page tools', () => {
   });
 });
 
+describe('billing by the model that answered', () => {
+  it('prices a request the fallback answered at its own rates', async () => {
+    deps = chatDeps({
+      server: {
+        ...TEST_SERVER,
+        assistant: {
+          model: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+          aiGatewayName: null,
+          dailyNeuronBudget: 100_000,
+          perAddressDailyTurns: 100,
+        },
+      },
+      model: async (_session, served) => {
+        served('@cf/zai-org/glm-4.7-flash');
+        return scripted(say('Hello from the fallback.'));
+      },
+    });
+    await start('hello');
+    expect(logs).toContainEqual([
+      'chat: turn',
+      expect.objectContaining({ neurons: 55, fallbacks: 1 }),
+    ]);
+  });
+});
+
 describe('money caps', () => {
   it('refuses a turn whose reservation does not fit in what is left of the day', async () => {
     // glm reserves 374 neurons; 900 of 1,000 are already spent, so the check
@@ -2053,5 +2082,170 @@ describe('money caps', () => {
       const { results } = await DB.prepare(`SELECT * FROM ${table}`).all();
       expect(JSON.stringify(results), table).not.toContain('203.0.113.7');
     }
+  });
+});
+
+describe('booking in the conversation', () => {
+  const EMAIL = 'Ada.Lovelace@Example.com';
+
+  async function toReadBack() {
+    const { id } = await start('What times are free next week?');
+    await events(await later(id, "Let's do Tuesday 5 January, 10:00 am."));
+    const list = await events(
+      await later(id, `My name is Ada Lovelace, ${EMAIL}`),
+    );
+    return { id, list };
+  }
+
+  const readBackOf = async (session: string) =>
+    z
+      .object({ read_back: z.string() })
+      .parse(
+        await DB.prepare('SELECT read_back FROM chat_sessions WHERE id = ?1')
+          .bind(session)
+          .first(),
+      ).read_back;
+
+  it('shows the details back with the button id after the reply, stores them for the button, and holds nothing', async () => {
+    const { id, list } = await toReadBack();
+    const kinds = list.map((event) => event.t);
+    expect(kinds.indexOf('read_back')).toBeGreaterThan(kinds.indexOf('text'));
+    const shown = list.find((event) => event.t === 'read_back');
+    expect(shown).toMatchObject({
+      t: 'read_back',
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      name: 'Ada Lovelace',
+      email: 'ada.lovelace@example.com',
+      company: null,
+    });
+    expect(kinds).not.toContain('slots');
+    expect(JSON.parse(await readBackOf(id))).toMatchObject({
+      id: shown?.t === 'read_back' ? shown.id : '',
+      email: 'ada.lovelace@example.com',
+      state: 'shown',
+      consentVersion: CONSENT_VERSION,
+    });
+    expect(
+      await DB.prepare('SELECT COUNT(*) AS n FROM bookings').first(),
+    ).toEqual({ n: 0 });
+  });
+
+  it('never holds from a message: a "yes" after the read-back holds nothing', async () => {
+    const { id } = await toReadBack();
+    const details = {
+      slot: JSON.parse(await readBackOf(id)).slot,
+      name: 'Ada Lovelace',
+      email: EMAIL,
+      topic: 'Automation diagnostic call',
+    };
+    model = scripted(call('book_meeting', details), say('Done, it is held.'));
+    const list = await events(await later(id, 'yes, hold it'));
+    expect(
+      await DB.prepare('SELECT COUNT(*) AS n FROM bookings').first(),
+    ).toEqual({ n: 0 });
+    expect(list.filter((event) => event.t === 'read_back')).toHaveLength(1);
+    expect(world.sent).toEqual([]);
+  });
+
+  it('replaces any claim that a time is held before the button held it', async () => {
+    const { id } = await toReadBack();
+    model = scripted(
+      say("Great news: I've held Tuesday at 10:00 for you. See you then."),
+    );
+    const list = await events(await later(id, 'thanks'));
+    expect(textOf(list)).not.toMatch(/I've held/);
+    expect(textOf(list)).toContain('Yes, hold this time');
+    expect(logs).toContainEqual(['chat: guard', { session: id, kind: 'held' }]);
+  });
+
+  it("names the visitor's own domain and a webmail one in a typo hint", async () => {
+    const { id } = await start('What times are free next week?');
+    model = scripted(
+      say(
+        'Your address ends in gmial.com: did you mean gmail.com? Not evil.example though.',
+      ),
+    );
+    const list = await events(await later(id, 'My name is Ada, ada@gmial.com'));
+    const text = textOf(list);
+    expect(text).toContain('gmial.com');
+    expect(text).toContain('gmail.com');
+    expect(text).not.toContain('evil.example');
+  });
+
+  it("lets the visitor's own address through the reply, and masks any other", async () => {
+    const { id } = await start('What times are free next week?');
+    model = scripted(
+      say(
+        `I have ${EMAIL.toLowerCase()} for you. Did you mean ada@example.org or write to other@example.net?`,
+      ),
+    );
+    const list = await events(
+      await later(id, `My address is ${EMAIL}, is that fine?`),
+    );
+    const text = textOf(list);
+    expect(text).toContain('ada.lovelace@example.com');
+    expect(text).not.toContain('other@example.net');
+    expect(text).not.toContain('ada@example.org');
+  });
+
+  it("never draws a contact draft carrying the visitor's address", async () => {
+    model = scripted(
+      call('open_contact_form', {
+        message: `Please reply to ${EMAIL} about our invoices.`,
+      }),
+      say('I could not draft it.'),
+    );
+    const { list } = await start(`write to them, I am ${EMAIL}`);
+    expect(list.some((event) => event.t === 'contact_draft')).toBe(false);
+  });
+
+  it('opens no card after a plain chip pick, only for a visitor who asks for a form', async () => {
+    const { id, list: first } = await start('What times are free next week?');
+    const shown = first.find((event) => event.t === 'slots');
+    const start0 = shown?.t === 'slots' ? shown.starts[0] : undefined;
+    if (start0 === undefined) throw new Error('expected free times');
+    const proposal = {
+      slot: new Date(start0).toISOString(),
+      topic: 'Automation diagnostic call',
+    };
+    model = scripted(call('book_meeting', proposal), say('Your details?'));
+    const pick = await events(
+      await later(id, "Let's do Tuesday 5 January, 10:00 am."),
+    );
+    expect(pick.some((event) => event.t === 'confirm_booking')).toBe(false);
+    model = fakeChatModel();
+    const form = await events(
+      await later(id, "I'd rather fill in my details in a form"),
+    );
+    expect(form.some((event) => event.t === 'confirm_booking')).toBe(true);
+    expect(form.some((event) => event.t === 'read_back')).toBe(false);
+  });
+
+  it('keeps the previous button when a turn fails after showing new details', async () => {
+    const { id } = await toReadBack();
+    const before = await readBackOf(id);
+    model = scripted(
+      call('book_meeting', {
+        slot: JSON.parse(before).slot,
+        name: 'Ada King',
+        email: EMAIL,
+        topic: 'Automation diagnostic call',
+      }),
+      [{ type: 'error', error: new TypeError('upstream') }],
+    );
+    const list = await events(await later(id, 'Actually my name is Ada King'));
+    expect(list.some((event) => event.t === 'read_back')).toBe(false);
+    expect(await readBackOf(id)).toBe(before);
+  });
+
+  it('logs no name, address or message text of a booking conversation', async () => {
+    await toReadBack();
+    const everything = JSON.stringify(logs);
+    expect(everything).not.toContain('Lovelace');
+    expect(everything).not.toMatch(/\w@\w/);
+    expect(logs).toContainEqual([
+      'chat: turn',
+      expect.objectContaining({ cachedInputTokens: expect.any(Number) }),
+    ]);
   });
 });

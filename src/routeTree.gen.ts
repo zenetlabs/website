@@ -28,6 +28,7 @@ import { Route as Char123LocaleChar125PricingRouteImport } from './routes/{-$loc
 import { Route as Char123LocaleChar125PrivacyRouteImport } from './routes/{-$locale}/privacy'
 import { Route as Char123LocaleChar125VerifactuRouteImport } from './routes/{-$locale}/verifactu'
 import { Route as ApiBookCancelRouteImport } from './routes/api/book.cancel'
+import { Route as ApiBookChatRouteImport } from './routes/api/book.chat'
 import { Route as ApiBookConfirmRouteImport } from './routes/api/book.confirm'
 import { Route as ApiBookSlotsRouteImport } from './routes/api/book.slots'
 import { Route as ApiToolsIndexRouteImport } from './routes/api/tools/index'
@@ -153,6 +154,11 @@ const Char123LocaleChar125VerifactuRoute =
 const ApiBookCancelRoute = ApiBookCancelRouteImport.update({
   id: '/api/book/cancel',
   path: '/api/book/cancel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBookChatRoute = ApiBookChatRouteImport.update({
+  id: '/api/book/chat',
+  path: '/api/book/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBookConfirmRoute = ApiBookConfirmRouteImport.update({
@@ -296,6 +302,7 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/verifactu': typeof Char123LocaleChar125VerifactuRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/api/book/cancel': typeof ApiBookCancelRoute
+  '/api/book/chat': typeof ApiBookChatRoute
   '/api/book/confirm': typeof ApiBookConfirmRoute
   '/api/book/slots': typeof ApiBookSlotsRoute
   '/api/tools/$name': typeof ApiToolsNameRoute
@@ -337,6 +344,7 @@ export interface FileRoutesByTo {
   '/{-$locale}/verifactu': typeof Char123LocaleChar125VerifactuRoute
   '/{-$locale}': typeof Char123LocaleChar125IndexRoute
   '/api/book/cancel': typeof ApiBookCancelRoute
+  '/api/book/chat': typeof ApiBookChatRoute
   '/api/book/confirm': typeof ApiBookConfirmRoute
   '/api/book/slots': typeof ApiBookSlotsRoute
   '/api/tools/$name': typeof ApiToolsNameRoute
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/{-$locale}/verifactu': typeof Char123LocaleChar125VerifactuRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/api/book/cancel': typeof ApiBookCancelRoute
+  '/api/book/chat': typeof ApiBookChatRoute
   '/api/book/confirm': typeof ApiBookConfirmRoute
   '/api/book/slots': typeof ApiBookSlotsRoute
   '/api/tools/$name': typeof ApiToolsNameRoute
@@ -424,6 +433,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/verifactu'
     | '/{-$locale}/'
     | '/api/book/cancel'
+    | '/api/book/chat'
     | '/api/book/confirm'
     | '/api/book/slots'
     | '/api/tools/$name'
@@ -465,6 +475,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/verifactu'
     | '/{-$locale}'
     | '/api/book/cancel'
+    | '/api/book/chat'
     | '/api/book/confirm'
     | '/api/book/slots'
     | '/api/tools/$name'
@@ -507,6 +518,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/verifactu'
     | '/{-$locale}/'
     | '/api/book/cancel'
+    | '/api/book/chat'
     | '/api/book/confirm'
     | '/api/book/slots'
     | '/api/tools/$name'
@@ -540,6 +552,7 @@ export interface RootRouteChildren {
   InternalLeadsRoute: typeof InternalLeadsRouteWithChildren
   InternalLeadsDotcsvRoute: typeof InternalLeadsDotcsvRoute
   ApiBookCancelRoute: typeof ApiBookCancelRoute
+  ApiBookChatRoute: typeof ApiBookChatRoute
   ApiBookConfirmRoute: typeof ApiBookConfirmRoute
   ApiBookSlotsRoute: typeof ApiBookSlotsRoute
   ApiToolsNameRoute: typeof ApiToolsNameRoute
@@ -680,6 +693,13 @@ declare module '@tanstack/react-router' {
       path: '/api/book/cancel'
       fullPath: '/api/book/cancel'
       preLoaderRoute: typeof ApiBookCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/book/chat': {
+      id: '/api/book/chat'
+      path: '/api/book/chat'
+      fullPath: '/api/book/chat'
+      preLoaderRoute: typeof ApiBookChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/book/confirm': {
@@ -929,6 +949,7 @@ const rootRouteChildren: RootRouteChildren = {
   InternalLeadsRoute: InternalLeadsRouteWithChildren,
   InternalLeadsDotcsvRoute: InternalLeadsDotcsvRoute,
   ApiBookCancelRoute: ApiBookCancelRoute,
+  ApiBookChatRoute: ApiBookChatRoute,
   ApiBookConfirmRoute: ApiBookConfirmRoute,
   ApiBookSlotsRoute: ApiBookSlotsRoute,
   ApiToolsNameRoute: ApiToolsNameRoute,

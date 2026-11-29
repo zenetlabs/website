@@ -18,6 +18,7 @@ import { test } from './fixtures';
 import {
   ASSISTANT_PUBLISHED,
   BOOKING_PUBLISHED,
+  bookingDays,
   expectDoorOpen,
   gotoHydrated,
   openDoor,
@@ -588,9 +589,18 @@ test.describe('booking from the chat', () => {
         locale === 'en' ? '/contact?door=book' : '/es/contacto?door=book',
       );
       await chips.first().click();
+      // The pick goes into the conversation as the visitor's message.
+      await expect(
+        page.getByRole('log').locator('[data-from="user"]').last(),
+      ).toContainText(locale === 'en' ? "Let's do " : 'Me va bien el ');
+      await expect(page.locator('dialog[data-chat-panel]')).toHaveAttribute(
+        'data-chat-state',
+        'idle',
+        { timeout: 30_000 },
+      );
       await expect(
         page.getByRole('heading', { name: copy.booking.title }),
-      ).toBeVisible();
+      ).toBeHidden();
       await expect(page).toHaveURL(locale === 'en' ? '/' : '/es');
       await settleAnimations(page);
       const results = await new AxeBuilder({ page })
@@ -601,12 +611,123 @@ test.describe('booking from the chat', () => {
     });
   }
 
+  // Free times on a spare day (the first four are the booking door's), a chip,
+  // the details, the website's read-back, a yes, the hold.
+  async function bookInChat(page: Page, locale: 'en' | 'es', email: string) {
+    const copy = COPY[locale];
+    const { spare } = bookingDays();
+    const day = (locale === 'en' ? spare.at(-1) : spare.at(-2)) ?? spare.at(-1);
+    if (day === undefined) throw new Error('no spare booking day');
+    await openChat(page, locale);
+    await say(
+      page,
+      locale,
+      locale === 'en'
+        ? `What times are free on ${day}?`
+        : `¿Qué horas tienes libres el ${day}?`,
+    );
+    await page.locator('[data-chat-slots] .slot-chip').last().click();
+    await expect(page.locator('dialog[data-chat-panel]')).toHaveAttribute(
+      'data-chat-state',
+      'idle',
+      { timeout: 30_000 },
+    );
+    await say(
+      page,
+      locale,
+      locale === 'en'
+        ? `My name is [TEST] Ada Lovelace, ${email}`
+        : `Me llamo [TEST] Ada Lovelace, ${email}`,
+    );
+    const block = page.getByRole('region', { name: copy.readBack.title });
+    await expect(block).toBeVisible();
+    await expect(block).toContainText('[TEST] Ada Lovelace');
+    await expect(block).toContainText(email);
+    await expect(block).toContainText(
+      locale === 'en'
+        ? 'If this is right, press the button.'
+        : 'Si está bien, pulsa el botón.',
+    );
+    await expect(
+      block.getByRole('link', { name: copy.readBack.privacyLink }),
+    ).toHaveAttribute('href', locale === 'en' ? '/privacy' : '/es/privacidad');
+    expect(await googleEvents()).toEqual([]);
+    expect(await sentFor(email)).toEqual([]);
+    return block;
+  }
+
+  test('books in the conversation: details, read-back, the button holds (a typed yes never does), confirmed by the link, as a chat lead (en)', async ({
+    page,
+  }) => {
+    const email = uniqueEmail('chat-convo');
+    const block = await bookInChat(page, 'en', email);
+    await settleAnimations(page);
+    const results = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .exclude('iframe[src*="challenges.cloudflare.com"]')
+      .analyze();
+    expect(results.violations).toEqual([]);
+    // A typed yes holds nothing: only the button does.
+    await say(page, 'en', 'yes, hold it');
+    expect(await sentFor(email)).toEqual([]);
+    await block.getByRole('button', { name: en.readBack.confirm }).click();
+    await expect(page.getByRole('log')).toContainText(
+      /Held for .*press Confirm within 30 minutes/s,
+    );
+    expect(await googleEvents()).toEqual([]);
+    expect(await confirmByLink(page.request, await confirmLinkFor(email))).toBe(
+      303,
+    );
+    await expect.poll(async () => (await googleEvents()).length).toBe(1);
+    await expect
+      .poll(async () => (await sentFor(email)).length)
+      .toBeGreaterThanOrEqual(3);
+    const response = await fetch('http://127.0.0.1:4175/__attempts');
+    const all: Array<{
+      to: string | null;
+      subject: string | null;
+      text: string | null;
+    }> = await response.json();
+    const owner = all.find(
+      (entry) =>
+        entry.to === 'owner-alerts@example.com' && entry.text?.includes(email),
+    );
+    expect(owner?.subject).toContain('— chat');
+    expect(owner?.text).toContain('#conversation');
+  });
+
+  test('books in the conversation up to the held notice, by the button (es)', async ({
+    page,
+  }) => {
+    const email = uniqueEmail('chat-convo-es');
+    const block = await bookInChat(page, 'es', email);
+    await block.getByRole('button', { name: es.readBack.confirm }).click();
+    await expect(page.getByRole('log')).toContainText(
+      /Te guardamos .*pulsa Confirmar en los próximos 30 minutos/s,
+    );
+    await expect.poll(async () => (await sentFor(email)).length).toBe(1);
+  });
+
+  test('a visitor who would rather use a form gets the booking card', async ({
+    page,
+  }) => {
+    await openChat(page, 'en');
+    await say(page, 'en', 'What times are free next week?');
+    await say(page, 'en', "I'd rather fill in my details in a form");
+    await expect(
+      page.getByRole('form', { name: en.booking.title }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: en.readBack.title }),
+    ).toHaveCount(0);
+  });
+
   test('proposes a slot, holds it through the card, and books it from the email as a chat lead', async ({
     page,
   }) => {
     const email = uniqueEmail('chat');
     await openChat(page, 'en');
-    await say(page, 'en', 'I want to book a call');
+    await say(page, 'en', 'I want to book a call, in a form');
     const card = page.getByRole('form', { name: en.booking.title });
     await expect(card).toBeVisible();
     await expect(card.getByLabel(en.booking.topic)).toHaveValue(
@@ -685,7 +806,7 @@ test.describe('booking from the chat', () => {
 
   test('"Not now" dismisses the card and books nothing', async ({ page }) => {
     await openChat(page, 'en');
-    await say(page, 'en', 'I want to book a call');
+    await say(page, 'en', 'I want to book a call, in a form');
     await page.getByRole('button', { name: en.booking.cancel }).click();
     await expect(
       page.getByRole('form', { name: en.booking.title }),

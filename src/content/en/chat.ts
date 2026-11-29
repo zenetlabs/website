@@ -92,6 +92,26 @@ export const chatCopy = {
     faq: 'FAQ',
   },
   slots: slotsCopy,
+  slotPick: "Let's do {when}.",
+  readBack: {
+    title: 'Check your details',
+    when: 'When',
+    name: 'Name',
+    email: 'Email',
+    company: 'Company',
+    consent:
+      "If this is right, press the button. We'll use these details to hold the call and email you the link, as our {privacyLink} explains.",
+    privacyLink: 'privacy policy',
+    confirm: 'Yes, hold this time',
+    holding: 'Holding…',
+    stale:
+      'Those details have changed, so that button no longer works. Use the newest details above.',
+    retry: "We couldn't hold it just now. Press the button again in a moment.",
+    alreadyHeld:
+      'A time is already held from this conversation. Confirm it from the email, or change it on the booking page.',
+    expired: 'This conversation has expired, so the button no longer works.',
+    bookingPage: 'Book from the booking page',
+  },
   zones: zoneNames,
   person: {
     text: 'Prefer a person? Talk to our team.',

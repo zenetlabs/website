@@ -26,10 +26,15 @@ export function AssistantSection() {
         Unión Europea y no guardamos con ellas tu dirección IP.
       </p>
       <p>
-        Si reservas una llamada desde el asistente, el formulario de reserva del
-        chat te pide el nombre y el email; se usan para la reserva y no se
-        envían al modelo de IA. La llamada solo queda reservada cuando después
-        la confirmas desde el enlace del correo que te enviamos.
+        Si reservas una llamada desde el asistente, puedes darle tu nombre y tu
+        email en la conversación o en el formulario de reserva que te muestra.
+        Si los das en la conversación, forman parte de tus mensajes: el modelo
+        de IA los lee y los guardamos con la conversación. Antes de guardar
+        nada, el asistente te los muestra con una línea sobre esta política y un
+        botón para reservar la hora; pulsar ese botón es tu consentimiento, como
+        lo sería marcar la casilla del formulario. La llamada solo queda
+        reservada cuando después la confirmas desde el enlace del correo que te
+        enviamos.
       </p>
       <p>
         Si le pides que nos escriba, pone un borrador de tu mensaje en nuestro
@@ -134,7 +139,8 @@ export function AssistantBasis() {
     <li>
       Responder a tus preguntas mediante el asistente y evitar su uso abusivo:
       nuestro interés legítimo (art. 6.1.f del RGPD). Si le pides una llamada,
-      la reserva se rige por la base de las consultas.
+      la reserva se rige por la base de las consultas; en la conversación, ese
+      consentimiento es pulsar el botón bajo los datos que te muestra.
     </li>
   );
 }

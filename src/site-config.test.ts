@@ -123,8 +123,11 @@ describe('assistant server config', () => {
     expect(serverConfig(undefined).assistant.aiGatewayName).toBeNull();
   });
 
-  it('names one of the candidate models in production', () => {
+  it('names one of the candidate models in production: deepseek since the 2026-11-29 bake-off', () => {
     expect(REAL_MODELS).toContain(serverConfig('production').assistant.model);
+    expect(serverConfig('production').assistant.model).toBe(
+      '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+    );
   });
 
   it('sets a positive daily budget of 100,000 neurons in production (Workers Paid)', () => {

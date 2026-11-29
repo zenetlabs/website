@@ -26,10 +26,14 @@ export function AssistantSection() {
         and we do not store your IP address with them.
       </p>
       <p>
-        If you book a call from the assistant, the booking form in the chat asks
-        for your name and email; they are used for the booking, not sent to the
-        AI model. The call is booked only when you then confirm it from the link
-        in the email we send you.
+        If you book a call from the assistant, you can give your name and email
+        in the conversation or in the booking form it shows. Given in the
+        conversation, they are part of your messages: the AI model reads them
+        and we keep them with the conversation. Before anything is held, the
+        assistant shows them back with a line about this policy and a button to
+        hold the time; pressing that button is your consent, as ticking the box
+        in the form would be. The call is booked only when you then confirm it
+        from the link in the email we send you.
       </p>
       <p>
         If you ask it to write to us, it puts a draft of your message into our
@@ -132,7 +136,9 @@ export function AssistantBasis() {
       Answering your questions through the assistant and preventing its abuse:
       our legitimate interest (GDPR Art. 6(1)(f)); under the PDPA, using the
       assistant after reading its notice is your consent to this use. If you ask
-      it for a call, the booking follows the basis for enquiries.
+      it for a call, the booking follows the basis for enquiries; in the
+      conversation, pressing the button under the details it shows back is that
+      consent.
     </li>
   );
 }

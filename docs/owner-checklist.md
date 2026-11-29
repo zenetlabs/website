@@ -268,9 +268,9 @@ git grep -n 'TODO(albert)' -- . ':!*.test.*' ':!*.md'
 - `src/content/es/chat.ts:7` review the widget copy
 - `src/content/es/voice.ts:4` revisar el texto de voz
 - `src/content/es/webmcp.ts:4` review the WebMCP tool titles, the agent-facing notes and the confirmation dialog copy
-- `src/server/chat/prompt.ts:15` review the assistant's rules and tone
+- `src/server/chat/prompt.ts:15` review the assistant's rules and tone (the shared persona and booking copy: sign off from the bake-off page, vault plan `ai-persona-and-chat-booking.md`, Phase B)
 - `src/server/voice/agent-config.ts:18` review the spoken messages. Neither promises a booking while
-- `src/server/voice/prompt.ts:12` review the voice rules and tone
+- `src/server/voice/prompt.ts:12` review the voice rules and tone (same sign-off: the voice carries the chat's persona and booking flow)
 - `src/server/voice/settings.ts:3` review the call length, the model, the voices and the retention
 
 ### Home, pricing, about, FAQ, founder, booking and emails (19)

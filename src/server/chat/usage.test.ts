@@ -82,3 +82,22 @@ describe('reservationFor', () => {
     expect(reservationFor('fake', 4)).toBe(0);
   });
 });
+
+describe('the bake-off candidates', () => {
+  it('bills cached input at the cached rate (deepseek: 20,000 cached, 4,000 uncached, 300 out)', () => {
+    expect(
+      neuronsFor('@cf/deepseek-ai/deepseek-v4.1-flash-1017', {
+        inputTokens: 24_000,
+        cachedInputTokens: 20_000,
+        outputTokens: 300,
+      }),
+    ).toBe(153);
+    expect(
+      neuronsFor('@cf/thinkingmachines/inkling-2-small', {
+        inputTokens: 24_000,
+        cachedInputTokens: 20_000,
+        outputTokens: 300,
+      }),
+    ).toBe(319);
+  });
+});

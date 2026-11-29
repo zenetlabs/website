@@ -80,6 +80,59 @@ const EMAIL_REPLACEMENT: Record<Locale, string> = {
   es: 'tu email',
 };
 
+// Only the hold button holds a time; a reply that says it is held (or booked,
+// reserved, confirmed) before the server held it says this instead.
+const HOLD_FALLBACK: Record<Locale, string> = {
+  en: 'Nothing is held yet: if the details are right, press "Yes, hold this time" under them.',
+  es: 'Todavía no hay nada guardado: si los datos están bien, pulsa «Sí, reserva esta hora» debajo de ellos.',
+};
+
+// "…is booked once you press Confirm" describes the future, not a hold.
+const NOT_YET = String.raw`(?! (?:once|when|after|only|as soon|until|if|cuando|en cuanto|solo|al|una vez|si)\b)`;
+const HOLD_CLAIMS = [
+  String.raw`\b(?:i|we)(?:'ve| have)? (?:now |just |already )?(?:held|booked|reserved|confirmed|locked in)\b`,
+  String.raw`\b(?:is|are|'s|has been|have been) (?:now |already |all )?(?:held|booked|reserved|confirmed|locked in)\b`,
+  String.raw`\b(?:held|booked|reserved) (?:it |that |this |the time |that time |this time )?for you\b`,
+  String.raw`\b(?:te )?(?:la |lo )?he (?:guardado|reservado|confirmado|bloqueado)\b`,
+  String.raw`\b(?:esta|queda|ha quedado|quedo|ya esta) (?:ya )?(?:guardad|reservad|confirmad|bloquead)[ao]s?\b`,
+  String.raw`\b(?:guardad|reservad)[ao] para ti\b`,
+].map((claim) => new RegExp(`${claim}${NOT_YET}`));
+const HOLD_NEGATION =
+  /\b(?:nothing|not|isn't|aren't|hasn't|haven't|won't|never|nada|todavia no|aun no|no)\b/;
+// A negation counts only inside its own clause ("Nothing is held yet, and
+// your call is booked" still claims a booking).
+const CLAUSE = /[,;:]|\s(?:but|and|so|pero|y|asi que)\s/;
+
+function claimsHold(sentence: string): boolean {
+  return fold(sentence)
+    .replace(/[’‘]/g, "'")
+    .split(CLAUSE)
+    .some(
+      (clause) =>
+        !HOLD_NEGATION.test(clause) &&
+        HOLD_CLAIMS.some((claim) => claim.test(clause)),
+    );
+}
+
+// Webmail domains a typo hint may name ("did you mean gmail.com?").
+const MAILBOX_DOMAINS = [
+  'gmail.com',
+  'googlemail.com',
+  'hotmail.com',
+  'hotmail.es',
+  'outlook.com',
+  'outlook.es',
+  'live.com',
+  'yahoo.com',
+  'yahoo.es',
+  'icloud.com',
+  'me.com',
+  'proton.me',
+  'protonmail.com',
+  'gmx.com',
+  'aol.com',
+];
+
 // `time` is a time with no day the visitor can see: the sentence is replaced
 // but the reply goes on, since it may be office hours, not an offer.
 export type GuardKind =
@@ -93,6 +146,7 @@ export type GuardKind =
   | 'link'
   | 'email'
   | 'oversight'
+  | 'held'
   | 'leak';
 
 // A guard that replaced the whole sentence: the rest of the reply is dropped,
@@ -364,12 +418,28 @@ function priceViolation(
   );
 }
 
-function stripLinks(text: string): string {
+// The bare domains the visitor typed in this conversation, lowercased: a reply
+// may name them back (and a webmail domain, for a typo hint).
+export function domainsIn(text: string): string[] {
+  return (text.match(BARE_DOMAIN) ?? [])
+    .filter((name) => !name.includes('/'))
+    .map((name) => name.toLowerCase());
+}
+
+function stripLinks(
+  text: string,
+  allowedDomains: ReadonlySet<string> = new Set(),
+): string {
   return text
     .replace(URL_LIKE, '')
-    .replace(BARE_DOMAIN, (name) =>
-      NOT_A_LINK.has(name.toLowerCase()) ? name : '',
-    )
+    .replace(BARE_DOMAIN, (name) => {
+      const lower = name.toLowerCase();
+      return NOT_A_LINK.has(lower) ||
+        (allowedDomains.size > 0 &&
+          (allowedDomains.has(lower) || MAILBOX_DOMAINS.includes(lower)))
+        ? name
+        : '';
+    })
     .replace(/ {2,}/g, ' ')
     .replace(/ +([.,;:!?])/g, '$1');
 }
@@ -384,8 +454,17 @@ function isLeak(sentence: string): boolean {
   return LEAK_MARKERS.test(foldDashes(sentence));
 }
 
-function isForeign(address: string): boolean {
-  return address.toLowerCase() !== PUBLIC_EMAIL;
+function isForeign(
+  address: string,
+  allowed: ReadonlySet<string> = new Set(),
+): boolean {
+  const lower = address.toLowerCase();
+  return lower !== PUBLIC_EMAIL && !allowed.has(lower);
+}
+
+// The addresses in a text, lowercased: what the visitor typed may be shown back.
+export function emailsIn(text: string): string[] {
+  return (text.match(EMAIL) ?? []).map((address) => address.toLowerCase());
 }
 
 // Splits the sentence from its trailing whitespace so a replacement keeps the layout.
@@ -426,6 +505,15 @@ type GuardOptions = {
   refusal?: boolean;
   // The visitor asks whether a person checks everything: the answer is no.
   oversight?: boolean;
+  // The addresses the visitor typed in this conversation, lowercased: a reply
+  // may repeat them (a read-back); every other address is masked.
+  allowedEmails?: ReadonlySet<string>;
+  // The domains the visitor typed: a reply may name them, and webmail domains
+  // (a typo hint). Without it every bare domain goes.
+  allowedDomains?: ReadonlySet<string>;
+  // Set while booking is published: whether the server held a time in this
+  // conversation. Until it has, any claim that a time is held is replaced.
+  held?: boolean;
 };
 
 const YES_OPENER =
@@ -456,6 +544,9 @@ export function guardSentence(
     facts,
     refusal = true,
     oversight = false,
+    allowedEmails,
+    allowedDomains,
+    held,
   } = options;
   const clean = stripMarkup(normalise(sentence));
   const tail = trailing(clean);
@@ -494,6 +585,9 @@ export function guardSentence(
   ) {
     return { text: `${facts.unlisted.answer}${tail}`, guard: 'claim' };
   }
+  if (held === false && claimsHold(clean)) {
+    return { text: `${HOLD_FALLBACK[language]}${tail}`, guard: 'held' };
+  }
   const shown = normalise(previous);
   const before = shown.slice(-PREVIOUS_CHARS);
   if (priceViolation(clean, before, locale, allowed)) {
@@ -525,13 +619,15 @@ export function guardSentence(
     return { text: '', guard: null };
   }
   const kept: string[] = [];
-  const foreignEmail = (clean.match(EMAIL) ?? []).some(isForeign);
+  const foreignEmail = (clean.match(EMAIL) ?? []).some((address) =>
+    isForeign(address, allowedEmails),
+  );
   const masked = clean.replace(EMAIL, (address) => {
-    if (isForeign(address)) return EMAIL_REPLACEMENT[language];
+    if (isForeign(address, allowedEmails)) return EMAIL_REPLACEMENT[language];
     kept.push(address);
     return `\ue000${kept.length - 1}\ue001`;
   });
-  const unlinked = stripLinks(masked);
+  const unlinked = stripLinks(masked, allowedDomains);
   const text = unlinked.replace(
     MASK,
     (_, index: string) => kept[Number(index)] ?? '',

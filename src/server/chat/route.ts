@@ -9,6 +9,7 @@ export function postChat(request: Request): Promise<Response> {
     limiter: env.CHAT_LIMITER,
     turnstileSecret: () => env.TURNSTILE_SECRET_KEY.get(),
     now: () => Date.now(),
-    model: (sessionId) => chatModel(env.AI, __SERVER__.assistant, sessionId),
+    model: (sessionId, served) =>
+      chatModel(env.AI, __SERVER__.assistant, sessionId, served),
   });
 }

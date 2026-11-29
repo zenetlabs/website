@@ -215,7 +215,7 @@ export const PAGES: Record<
   },
   privacy: {
     slugs: { en: '/privacy', es: '/privacidad' },
-    lastmod: '2026-11-24',
+    lastmod: '2026-11-29',
   },
   cookies: {
     slugs: { en: '/cookies', es: '/cookies' },

@@ -14,13 +14,15 @@ import { AiNotice, CloseIcon } from '@/components/chat/ai-notice';
 import { BookingCard } from '@/components/chat/booking-card';
 import { ChatSlots } from '@/components/chat/chat-slots';
 import { usePanelMotion } from '@/components/chat/panel-motion';
+import { ReadBackBlock } from '@/components/chat/read-back';
 import { ContactLinks } from '@/components/contact-links';
 import { LazyTurnstile } from '@/components/form-parts';
 import { useSheetDrag } from '@/components/sheet-drag';
-import { SECONDARY_BUTTON_SM } from '@/components/ui';
+import { SECONDARY_BUTTON_SM, TEXT_LINK } from '@/components/ui';
 import { useChallengeOnDemand } from '@/components/use-challenge-on-demand';
 import type { ChatCopy, ContactDoorId } from '@/content/types';
 import { CHAT_LIMITS } from '@/lib/assistant-limits';
+import { pressHold } from '@/lib/chat-hold';
 import {
   addNotice,
   type ChatItem,
@@ -28,7 +30,6 @@ import {
   chatIdle,
   dismissProposal,
   ensureLocale,
-  proposeSlot,
   send,
   shownText,
   unsentMessage,
@@ -39,6 +40,7 @@ import type { Locale } from '@/lib/i18n';
 import { bookingHref, contactWithMessage, navHref } from '@/lib/nav';
 import { navigateDoor } from '@/lib/navigate';
 import { isPlainClick } from '@/lib/plain-click';
+import { formatSlotLabel } from '@/lib/slot-format';
 import { openVoice, voiceAvailable } from '@/lib/voice-entry';
 
 const LOW_REMAINING = 5;
@@ -223,18 +225,21 @@ function ChatPerson({
 function ChatLog({
   copy,
   locale,
+  zone,
   welcome,
   state,
   status,
   ticking,
   onNavigate,
   onPickSlot,
+  onHold,
   onOpen,
   onSeeAll,
   onContact,
 }: {
   copy: ChatCopy;
   locale: Locale;
+  zone: string;
   welcome: string;
   state: ChatState;
   status: string;
@@ -244,6 +249,7 @@ function ChatLog({
     event: MouseEvent<HTMLAnchorElement>,
   ) => void;
   onPickSlot: (start: number) => void;
+  onHold: (readBackId: string) => void;
   onOpen: (href: string, event: MouseEvent<HTMLAnchorElement>) => void;
   onSeeAll: (event: MouseEvent<HTMLAnchorElement>) => void;
   onContact: boolean;
@@ -293,6 +299,47 @@ function ChatLog({
               return (
                 <li key={item.id} className="chat-note">
                   {item.text}
+                </li>
+              );
+            case 'held':
+              return (
+                <li key={item.id} className="chat-note" data-chat-held>
+                  {copy.booking.done.replace(
+                    '{when}',
+                    formatSlotLabel(locale, Date.parse(item.slot), zone),
+                  )}
+                </li>
+              );
+            case 'expired':
+              return (
+                <li key={item.id} className="chat-note" data-chat-expired>
+                  {copy.readBack.expired}{' '}
+                  <a
+                    href={bookingHref(locale)}
+                    onClick={onSeeAll}
+                    className={TEXT_LINK}
+                  >
+                    {copy.readBack.bookingPage}
+                  </a>
+                </li>
+              );
+            case 'readBack':
+              return (
+                <li key={item.id}>
+                  <ReadBackBlock
+                    details={item.readBack}
+                    copy={copy.readBack}
+                    format={copy.booking.format}
+                    locale={locale}
+                    zone={zone}
+                    button={
+                      state.liveReadBack === item.readBack.id &&
+                      state.hold !== 'held'
+                        ? state.hold
+                        : null
+                    }
+                    onHold={() => onHold(item.readBack.id)}
+                  />
                 </li>
               );
             case 'slots':
@@ -729,6 +776,7 @@ export function ChatPanel({
             <ChatLog
               copy={copy}
               locale={locale}
+              zone={zone}
               welcome={welcome}
               state={state}
               status={status}
@@ -737,9 +785,16 @@ export function ChatPanel({
               onOpen={open}
               onSeeAll={(event) => openDoor('book', event)}
               onContact={onContact}
-              onPickSlot={(start) => {
-                proposeSlot(start);
-              }}
+              onHold={(readBackId) => pressHold(readBackId, copy)}
+              onPickSlot={(start) =>
+                submit(
+                  copy.slotPick.replace(
+                    '{when}',
+                    formatSlotLabel(locale, start, zone),
+                  ),
+                  false,
+                )
+              }
             />
             <div
               data-chat-check
