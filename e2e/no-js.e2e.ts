@@ -5,6 +5,7 @@ import { verifactuDates } from '../src/content/es/verifactu';
 import { formatPrice, formatPriceSummary, priceParts } from '../src/lib/money';
 import { faqPairs, jsonLdBlocks } from '../test/json-ld';
 import { SERVICES } from '../test/page-content';
+import { detailsHeading, door } from './booking-helpers';
 import {
   agentHeaders,
   confirmLinkFor,
@@ -367,6 +368,7 @@ for (const locale of LOCALES) {
       page.locator('#door-book .cal-day[data-status="open"]').first(),
     ).toBeVisible();
     await expect(page.locator('#door-book noscript p')).toBeVisible();
+    await expect(detailsHeading(door(page), locale === 'es')).toBeVisible();
   });
 
   test(`${path} desk chip and composer reach the prefilled form without JavaScript`, async ({

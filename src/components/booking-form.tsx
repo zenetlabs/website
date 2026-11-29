@@ -4,43 +4,36 @@ import {
   type ComponentProps,
   lazy,
   memo,
+  type ReactNode,
   Suspense,
-  useRef,
   useState,
 } from 'react';
-import { flushSync } from 'react-dom';
 import { BookingAlert } from '@/components/booking-alert';
+import {
+  BookingSteps,
+  DetailsStep,
+  TimeHead,
+  TimeStep,
+} from '@/components/booking-steps';
 import { PanelBoundary } from '@/components/chat-launcher';
-import {
-  BookingDetailsFields,
-  ConsentCheckbox,
-  FormAlert,
-  Honeypot,
-  LazyTurnstile,
-} from '@/components/form-parts';
+import { FormAlert } from '@/components/form-parts';
 import { SlotPicker as ServerSlotPicker } from '@/components/slot-picker';
-import { H3, PRIMARY_BUTTON, TEXT_LINK } from '@/components/ui';
-import { useChallenge } from '@/components/use-challenge';
-import type { BookPageContent } from '@/content/types';
-import { bookAvailability } from '@/lib/book-availability';
-import type { BookingCalendar } from '@/lib/booking-calendar';
+import { TEXT_LINK } from '@/components/ui';
 import {
-  type BookingRequest,
-  type PageSlot,
-  submitBooking,
-} from '@/lib/booking-client';
-import { type PageFailure, pageFailureOf } from '@/lib/booking-failure';
-import { SURFACE_ACTION } from '@/lib/booking-surfaces';
-import { text } from '@/lib/form-data';
+  type BookingList,
+  useBookingRequest,
+} from '@/components/use-booking-request';
+import {
+  type BookingStep,
+  useBookingSteps,
+} from '@/components/use-booking-steps';
+import type { BookPageContent } from '@/content/types';
+import type { BookingCalendar } from '@/lib/booking-calendar';
+import type { PageSlot } from '@/lib/booking-client';
 import { type Locale, useMessages } from '@/lib/i18n';
-import { attribution } from '@/lib/lead-client';
 import { PUBLIC_EMAIL } from '@/lib/site';
 import { formatSlotLabel } from '@/lib/slot-format';
-import { track } from '@/lib/track';
 import { zoneLabel } from '@/lib/zone-label';
-
-type Status = 'idle' | 'pending' | PageFailure;
-type Held = { request: BookingRequest; label: string };
 
 // The calendar maths and grid load in their own chunk in the browser. The
 // server renders the grid in place (no streamed fallback, so it is in the
@@ -86,6 +79,8 @@ export function BookingForm({
   slots: initialSlots,
   calendar: initialCalendar,
   preselect = null,
+  facts,
+  zoneSelect,
 }: {
   copy: BookPageContent;
   locale: Locale;
@@ -96,202 +91,133 @@ export function BookingForm({
   slots: readonly PageSlot[];
   calendar: BookingCalendar;
   preselect?: number | null;
+  // The time step's head: the facts and the zone form. The zone form is a form
+  // of its own, so it sits beside the booking form, never inside it.
+  facts: ReactNode;
+  zoneSelect: ReactNode;
 }) {
   const hydrated = useHydrated();
-  const [{ slots, calendar }, setList] = useState({
+  const { contact } = useMessages();
+  const [{ slots, calendar }, setList] = useState<BookingList>({
     slots: initialSlots,
     calendar: initialCalendar,
   });
-  const { contact } = useMessages();
-  const [status, setStatus] = useState<Status>('idle');
-  const challenge = useChallenge((waited) => {
-    if (waited) fail('captcha');
-    else setStatus('captcha');
-  });
-  const [held, setHeld] = useState<Held | null>(null);
-  const [chosen, setChosen] = useState(preselect);
-  const [missing, setMissing] = useState(false);
   // The calendar's root, set once it is in the page (hydrated or drawn).
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const ready = root !== null;
-  const alert = useRef<HTMLParagraphElement>(null);
-  const strip = useRef<HTMLFieldSetElement>(null);
-  const pending = status === 'pending';
+  const steps = useBookingSteps(slots, preselect, () => flow.enterDetails());
+  const flow = useBookingRequest({
+    locale,
+    zone,
+    picked: steps.picked,
+    onReturn: steps.toTimeOnFailure,
+    onList: setList,
+  });
   const { form } = copy;
-  // Only a time still in the (possibly refreshed) list counts as chosen.
-  const picked = slots.some((slot) => slot.start === chosen) ? chosen : null;
   const [noscriptBefore, noscriptAfter] = form.noscript.split('{email}');
 
-  function fail(next: PageFailure) {
-    flushSync(() => setStatus(next));
-    alert.current?.focus();
-  }
-
-  const onSubmit = challenge.onSubmit(
-    (data, token) => {
-      void request(data, token);
-    },
-    (data) => {
-      if (text(data, 'slot') === '') {
-        flushSync(() => setMissing(true));
-        strip.current
-          ?.querySelector<HTMLInputElement>('[data-day]:not([hidden]) input')
-          ?.focus();
-        return false;
-      }
-      setStatus('idle');
-      return true;
-    },
-  );
-
-  async function request(data: FormData, token: string) {
-    const slot = text(data, 'slot');
-    setStatus('pending');
-    const request: BookingRequest = {
-      slot,
-      name: text(data, 'name'),
-      email: text(data, 'email'),
-      company: text(data, 'company') || undefined,
-      topic: text(data, 'topic'),
-      timeZone: zone,
-      locale,
-      consent: true,
-      turnstileToken: token,
-      website: text(data, 'website'),
-      attribution: await attribution(),
-      surface: 'page',
-    };
-    const outcome = await submitBooking(request);
-    challenge.retry();
-    if (outcome.kind === 'pending') {
-      setHeld({ request, label: formatSlotLabel(locale, outcome.start, zone) });
-      setStatus('idle');
-      track('book_request');
-      return;
-    }
-    const failure = pageFailureOf(outcome);
-    fail(failure);
-    if (failure === 'taken' || failure === 'dayFull') {
-      // Keep the typed details and the old list if the refresh itself fails.
-      const fresh = await bookAvailability();
-      if (fresh.status === 'ok') setList(fresh);
-    }
-  }
-
-  if (held) {
+  if (flow.held) {
     return (
       <Suspense fallback={null}>
         <PagePending
           copy={copy}
           locale={locale}
-          request={held.request}
-          label={held.label}
+          request={flow.held.request}
+          label={flow.held.label}
         />
       </Suspense>
     );
   }
 
-  const when = picked === null ? null : formatSlotLabel(locale, picked, zone);
+  const when =
+    steps.picked === null ? null : formatSlotLabel(locale, steps.picked, zone);
+  const zoneText = copy.zone.legend.replace(
+    '{zone}',
+    zoneLabel(copy.zone, zone),
+  );
+  const alertFor = (step: BookingStep) => (
+    <BookingAlert
+      copy={copy}
+      failure={flow.alertStep === step ? flow.failure : null}
+      alert={flow.alert}
+    />
+  );
   return (
-    <form
-      aria-label={form.label}
-      onSubmit={onSubmit}
-      onFocus={challenge.engage}
-      className="grid gap-8"
-    >
-      <fieldset
-        disabled={!hydrated || pending || challenge.busy}
-        className="grid min-w-0 gap-6"
+    <>
+      <BookingSteps
+        copy={copy}
+        step={steps.current}
+        indicator={steps.refs.indicator}
+      />
+      <TimeHead
+        copy={copy}
+        step={steps.current}
+        id={steps.ids.time}
+        heading={steps.refs.timeHeading}
+        zoneText={zoneText}
+        facts={facts}
+        zoneSelect={zoneSelect}
+      />
+      <form
+        aria-label={form.label}
+        onSubmit={flow.onSubmit}
+        className="grid gap-4 md:gap-6"
       >
-        <legend className="sr-only">{copy.picker.legend}</legend>
-        {/* Only the calendar waits for its chunk; the details work at once. */}
-        <fieldset ref={strip} disabled={!ready} className="min-w-0">
-          <PickerIsland
-            slots={slots}
-            calendar={calendar}
-            zone={ready ? zone : serverZone}
-            locale={locale}
-            copy={copy.picker}
-            picked={picked}
-            onPick={setChosen}
-            rootRef={setRoot}
-            failText={copy.unavailable.text}
-          />
-        </fieldset>
-        <div className="booking-when">
-          <span aria-hidden="true" className="icon icon-calendar" />
-          <p aria-live="polite">
-            <span className="block text-ui-s text-fg-soft">
-              {copy.picker.chosen}
-            </span>
-            <span className="block font-semibold">
-              {when ?? copy.picker.none}
-            </span>
-            {when === null ? null : (
-              <span className="block text-ui-s text-fg-soft">
-                {copy.zone.legend.replace('{zone}', zoneLabel(copy.zone, zone))}
-              </span>
-            )}
-          </p>
-        </div>
-        {/* "Pick a time first" goes once a time is picked. */}
-        {missing && picked === null ? (
-          <p role="alert" className="chat-alert mt-0">
-            {copy.picker.required}
-          </p>
-        ) : null}
-        <h2 className={`mt-2 border-t border-hairline pt-6 ${H3}`}>
-          {form.details}
-        </h2>
-        <BookingDetailsFields
-          labels={{
-            name: form.name,
-            email: form.email,
-            company: form.company,
-            topic: form.topic,
-          }}
-          topicRows={4}
-        />
-        <Honeypot label={form.honeypot} />
-        <ConsentCheckbox
-          locale={locale}
-          template={form.consent}
-          linkText={form.consentLink}
-        />
-        <LazyTurnstile
-          action={SURFACE_ACTION.page}
-          locale={locale}
-          {...challenge.widgetProps}
-        />
-        <button
-          type="submit"
-          aria-busy={pending || challenge.busy}
-          className={`${PRIMARY_BUTTON} w-full sm:w-fit`}
-        >
-          {challenge.submitLabel(pending, {
-            idle: form.submit,
-            pending: form.sending,
-            verifying: contact.form.verifying,
-          })}
-        </button>
-        <p role="status" className="sr-only">
-          {challenge.busy ? contact.form.verifying : ''}
-        </p>
-        <BookingAlert
+        <TimeStep
           copy={copy}
-          failure={status === 'idle' || status === 'pending' ? null : status}
-          alert={alert}
+          step={steps.current}
+          id={steps.ids.time}
+          gate={!hydrated || flow.pending || flow.challenge.busy}
+          when={when}
+          zoneText={zoneText}
+          showMissing={steps.missing && steps.picked === null}
+          onContinue={steps.toDetails}
+          alert={alertFor('time')}
+        >
+          {/* Only the calendar waits for its chunk; the details work at once. */}
+          <fieldset
+            ref={steps.refs.strip}
+            disabled={!ready}
+            className="min-w-0"
+          >
+            <PickerIsland
+              slots={slots}
+              calendar={calendar}
+              zone={ready ? zone : serverZone}
+              locale={locale}
+              copy={copy.picker}
+              picked={steps.picked}
+              onPick={steps.pick}
+              rootRef={setRoot}
+              failText={copy.unavailable.text}
+            />
+          </fieldset>
+        </TimeStep>
+        <DetailsStep
+          copy={copy}
+          locale={locale}
+          step={steps.current}
+          id={steps.ids.details}
+          heading={steps.refs.detailsHeading}
+          gate={!hydrated || flow.pending || flow.challenge.busy}
+          pending={flow.pending}
+          verifying={contact.form.verifying}
+          when={when}
+          zoneText={zoneText}
+          challenge={flow.challenge}
+          onChange={steps.toTime}
+          alert={alertFor('details')}
         />
-      </fieldset>
-      <noscript>
-        <p>
-          {noscriptBefore}
-          <a href={`mailto:${PUBLIC_EMAIL}`} className={TEXT_LINK}>
-            {PUBLIC_EMAIL}
-          </a>
-          {noscriptAfter}
-        </p>
-      </noscript>
-    </form>
+        <noscript>
+          <p>
+            {noscriptBefore}
+            <a href={`mailto:${PUBLIC_EMAIL}`} className={TEXT_LINK}>
+              {PUBLIC_EMAIL}
+            </a>
+            {noscriptAfter}
+          </p>
+        </noscript>
+      </form>
+    </>
   );
 }

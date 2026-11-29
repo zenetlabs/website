@@ -1,4 +1,5 @@
-import { CONTROL, Field } from '@/components/form-parts';
+import { useId } from 'react';
+import { CONTROL } from '@/components/form-parts';
 import { BOOKING_TIME_ZONES } from '@/content/booking-rules';
 import type { BookPageContent } from '@/content/types';
 import { curatedZone, zoneLabel } from '@/lib/zone-label';
@@ -16,6 +17,7 @@ export function ZoneSelect({
   copy: BookPageContent['zone'];
   onChange: (zone: string) => void;
 }) {
+  const id = useId();
   const options: string[] =
     curatedZone(zone) === undefined
       ? [zone, ...BOOKING_TIME_ZONES]
@@ -29,23 +31,24 @@ export function ZoneSelect({
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <Field label={copy.label}>
-        {(id) => (
-          <select
-            id={id}
-            name="tz"
-            value={zone}
-            onChange={(event) => onChange(event.currentTarget.value)}
-            className={`${CONTROL} sm:w-72`}
-          >
-            {options.map((option) => (
-              <option key={option} value={option}>
-                {zoneLabel(copy, option)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <div className="flex items-center gap-3 md:grid md:gap-1.5">
+        <label htmlFor={id} className="shrink-0 text-ui-m font-medium text-fg">
+          {copy.label}
+        </label>
+        <select
+          id={id}
+          name="tz"
+          value={zone}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          className={`${CONTROL} min-w-0 flex-1 sm:w-72 md:flex-none`}
+        >
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {zoneLabel(copy, option)}
+            </option>
+          ))}
+        </select>
+      </div>
       <noscript>
         <button
           type="submit"

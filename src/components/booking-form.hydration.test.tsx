@@ -45,7 +45,7 @@ function noSubscription() {
   return () => {};
 }
 
-function Page() {
+function Page({ preselect = null }: { preselect?: number | null }) {
   const zone = useSyncExternalStore(
     noSubscription,
     () => 'Pacific/Auckland',
@@ -59,6 +59,9 @@ function Page() {
       serverZone="Asia/Singapore"
       slots={SLOTS}
       calendar={CALENDAR}
+      preselect={preselect}
+      facts={<p>facts</p>}
+      zoneSelect={<p>zone select</p>}
     />
   );
 }
@@ -91,5 +94,37 @@ describe('the calendar island', () => {
     expect(container.querySelector('table')).toBe(table);
     expect(lost).toBe(false);
     watch.disconnect();
+  });
+
+  it('keeps a preselected time on the details step through hydration, calendar included', async () => {
+    mode.server = true;
+    const first = SLOTS[0];
+    if (!first) throw new Error('no slots');
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<Page preselect={first.start} />);
+    document.body.appendChild(container);
+    const details = container.querySelector('[data-booking-step="details"]');
+    const table = container.querySelector('table');
+    expect(details).toHaveAttribute('data-current');
+    expect(table).not.toBeNull();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    mode.server = false;
+    await act(async () => {
+      hydrateRoot(container, <Page preselect={first.start} />);
+    });
+    await waitFor(() =>
+      expect(container.querySelector('.cal-day')).not.toBeDisabled(),
+    );
+    expect(container.querySelector('[data-booking-step="details"]')).toBe(
+      details,
+    );
+    expect(details).toHaveAttribute('data-current');
+    expect(
+      container.querySelector('fieldset[data-booking-step="time"]'),
+    ).not.toHaveAttribute('data-current');
+    expect(container.querySelector('table')).toBe(table);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

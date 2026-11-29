@@ -550,6 +550,35 @@
     @apply flex flex-wrap items-end justify-between gap-x-6 gap-y-4;
   }
 
+  .booking-steps {
+    @apply flex gap-5 text-ui-s text-muted-fg;
+    counter-reset: booking-step;
+  }
+
+  .booking-steps > li {
+    @apply flex items-center gap-2;
+    counter-increment: booking-step;
+  }
+
+  .booking-steps > li::before {
+    content: counter(booking-step);
+    @apply grid size-6 place-items-center rounded-full border border-line-strong font-semibold;
+  }
+
+  @supports (content: "a" / "b") {
+    .booking-steps > li::before {
+      content: counter(booking-step) / "";
+    }
+  }
+
+  .booking-steps > [aria-current="step"] {
+    @apply font-semibold text-fg;
+  }
+
+  .booking-steps > [aria-current="step"]::before {
+    @apply border-agent bg-agent-soft text-agent;
+  }
+
   .slot-picker {
     @apply grid min-w-0 gap-6;
   }
@@ -3054,6 +3083,14 @@
   [data-page-chips] .desk-chip {
     @apply max-w-full rounded-[1.5rem] py-2 text-left;
     text-wrap: pretty;
+  }
+}
+
+@layer utilities {
+  @media (scripting: enabled) {
+    [data-booking-step]:not([data-current]) {
+      display: none;
+    }
   }
 }
 
