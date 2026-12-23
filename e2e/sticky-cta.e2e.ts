@@ -9,6 +9,11 @@ import {
 } from './helpers';
 
 const BAR = '[data-sticky-cta]';
+const BAR_HEIGHT = 72;
+// Since Chromium 160 IntersectionObserver measures a sticky box before it is
+// snapped to whole pixels, so a bar painted flush with the screen can read up
+// to half a pixel off. A bar a whole pixel off still fails.
+const DOCKED = { ratio: (BAR_HEIGHT - 0.5) / BAR_HEIGHT };
 const GA_ID = siteConfig(undefined).ga4Id;
 
 async function box(page: Page, selector: string) {
@@ -28,8 +33,9 @@ test.describe('mobile', () => {
 
     await page.locator('#services').scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 300));
-    await expect(page.locator(BAR)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(BAR)).toBeInViewport(DOCKED);
     const mid = await box(page, BAR);
+    expect(mid.height).toBe(BAR_HEIGHT);
     expect(Math.round(mid.y + mid.height)).toBe(844);
     const link = page.locator(`${BAR} a`);
     await expect(link).toHaveAttribute('href', CTA.en);
@@ -49,7 +55,7 @@ test.describe('mobile', () => {
     await gotoHydrated(page, '/services/ai-automation');
     await expect(page.locator(BAR)).not.toBeInViewport();
     await page.locator('#faq').scrollIntoViewIfNeeded();
-    await expect(page.locator(BAR)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(BAR)).toBeInViewport(DOCKED);
     await page.evaluate(() =>
       document.querySelector('#contact')?.scrollIntoView({ block: 'start' }),
     );
@@ -77,7 +83,7 @@ test.describe('mobile', () => {
     await gotoHydrated(page, '/');
     await page.locator('#services').scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 300));
-    await expect(page.locator(BAR)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(BAR)).toBeInViewport(DOCKED);
     await page.locator('header details summary').click();
     await expect(page.locator(BAR)).toBeHidden();
     await page.locator('header details summary').click();
@@ -118,7 +124,7 @@ test.describe('mobile page zones', () => {
           .querySelector('[data-sticky-cta]')
           ?.parentElement?.scrollIntoView({ block: 'start' });
       });
-      await expect(page.locator(BAR)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(BAR)).toBeInViewport(DOCKED);
       const mid = await box(page, BAR);
       expect(Math.round(mid.y + mid.height)).toBe(844);
 

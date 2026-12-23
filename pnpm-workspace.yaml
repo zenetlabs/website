@@ -3,6 +3,7 @@ engineStrict: true
 allowBuilds:
   '@biomejs/biome': true
   '@tailwindcss/oxide': true
+  core-js-pure: false
   esbuild: true
   sharp: true
   workerd: true

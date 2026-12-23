@@ -12,12 +12,13 @@ Node 24 and the pnpm version pinned in `package.json` are required.
 
 ### Local secrets (one time)
 
-The Worker binds five Secrets Store secrets (Turnstile, Resend, the Google calendar bundle, the ElevenLabs tool secret and the ElevenLabs API key). Locally they resolve to dummy values; this creates no remote data. `node scripts/local-secrets.mjs` creates the missing ones (CI runs the same script); [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6 explains each secret.
+The Worker binds five Secrets Store secrets (Turnstile, Resend, the Google calendar bundle, the ElevenLabs tool secret and the ElevenLabs API key). Locally they resolve to dummy values; this creates no remote data. `node scripts/local-secrets.mjs` creates the missing ones (CI runs the same script), in `.cloudflare/state`; [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6 explains each secret.
 
 ## Develop
 
 ```sh
 pnpm dev                              # http://localhost:3000
+pnpm db:migrate:local                 # local D1, after a clone or a new migration
 pnpm build && pnpm preview            # http://localhost:4173
 pnpm e2e                              # Playwright + axe against pnpm preview
 PLAYWRIGHT_BASE_URL=https://... pnpm e2e   # against a deployed site
@@ -35,18 +36,18 @@ Production deploys run from `main` through GitHub Actions and need a green push 
 gh workflow run deploy-prod.yml --ref main
 ```
 
-The job builds with `CLOUDFLARE_ENV=production`, deploys `dist/server/wrangler.json`, runs `bash scripts/smoke.sh`, then walks the sitemap with `e2e/sitemap.e2e.ts` against production.
+The job builds with `CLOUDFLARE_ENV=production`, deploys the build output (`.cloudflare/output`) with `cf deploy --prebuilt`, runs `bash scripts/smoke.sh`, then walks the sitemap with `e2e/sitemap.e2e.ts` against production.
 
 To check a build on a Version URL without promoting it:
 
 ```sh
-CLOUDFLARE_ENV=production pnpm build && pnpm exec wrangler versions upload --config dist/server/wrangler.json --preview-alias <name>
+CLOUDFLARE_ENV=production pnpm build && pnpm exec cf workers versions create --prebuilt --preview-alias <name>
 ```
 
 ## Roll back
 
 ```sh
-pnpm exec wrangler rollback --name prod-zenet-web
+pnpm rollback:prod
 ```
 
 ## Operations

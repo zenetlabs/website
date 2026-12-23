@@ -51,12 +51,9 @@ export default defineConfig({
     tailwindcss(),
     cloudflare({
       viteEnvironment: { name: 'ssr' },
-      // Workers AI has no local simulator, so only the check gets the binding.
+      types: { generate: false },
       ...(assistantCheck
-        ? {
-            config: { ai: { binding: 'AI', remote: true } },
-            persistState: { path: ASSISTANT_CHECK_STATE },
-          }
+        ? { persistState: { path: ASSISTANT_CHECK_STATE } }
         : {}),
     }),
     tanstackStart({ router: { routeFileIgnorePattern: '\\.test\\.' } }),

@@ -9,6 +9,6 @@
     "scripts/og-images.mjs"
   ],
   "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "test/**/*.ts"],
-  "ignoreDependencies": ["tailwindcss", "cloudflare"],
+  "ignoreDependencies": ["tailwindcss"],
   "ignoreExportsUsedInFile": true
 }

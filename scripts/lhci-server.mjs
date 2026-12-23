@@ -9,11 +9,14 @@ const PREVIEW_PORT = 4173;
 const PROXY_PORT = 4174;
 const FAKES_PORT = 4175;
 const COMPRESSIBLE = /text|javascript|json|svg|xml/;
-const ASSETS_DIR = new URL('../dist/client/assets/', import.meta.url);
+const ASSETS_DIR = new URL(
+  '../.cloudflare/output/v1/workers/default/assets/assets/',
+  import.meta.url,
+);
 
 if (!fs.existsSync(ASSETS_DIR)) {
   console.error(
-    'lhci-server: dist/client/assets is missing, run pnpm build first',
+    'lhci-server: no client assets in .cloudflare/output, run pnpm build first',
   );
   process.exit(1);
 }
