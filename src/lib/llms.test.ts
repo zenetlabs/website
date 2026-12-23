@@ -446,7 +446,7 @@ describe('LLMS_FULL Spanish landing pages', () => {
     }
   });
 
-  it('holds the Verifactu page with its checked dates inside the home section', () => {
+  it('holds the Verifactu page with its check date inside the home section', () => {
     const verifactu = spanish?.verifactu;
     expect(verifactu).toBeDefined();
     if (!verifactu) return;
@@ -457,10 +457,12 @@ describe('LLMS_FULL Spanish landing pages', () => {
     expect(body.join('\n')).toContain(
       `### [${bodies.hub.landing.verifactu}](${pageUrl('es', 'verifactu')})`,
     );
-    for (const row of verifactu.deadlines.rows) {
-      expect(text).toContain(`- ${row.who}: ${row.date}`);
+    for (const who of verifactu.deadlines.affected) {
+      expect(text).toContain(`- ${who}\n`);
     }
-    expect(text).toContain(verifactu.deadlines.announced);
+    expect(text).toContain(
+      `[${verifactu.deadlines.source.label}](${verifactu.deadlines.source.href})`,
+    );
     expect(text).toContain(verifactu.deadlines.checked);
     expect(text).toContain(verifactu.disclaimer);
     for (const item of verifactu.requirements.items) {

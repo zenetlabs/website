@@ -1688,8 +1688,7 @@
   .ladder,
   .case-callout,
   .sync-table th,
-  .sync-table td,
-  .date-line {
+  .sync-table td {
     overflow-wrap: anywhere;
   }
 
@@ -1863,82 +1862,8 @@
     }
   }
 
-  /* Verifactu: the dates in the order they fall, the announced one pending */
-  .date-line {
-    @apply mt-5 grid lg:grid-cols-4 lg:gap-x-8;
-  }
-
-  .date-line > li {
-    @apply relative pb-7 pl-9 lg:pt-10 lg:pb-0 lg:pl-0;
-  }
-
-  .date-line > li::before {
-    content: "";
-    position: absolute;
-    top: 0.3rem;
-    left: 0;
-    z-index: 1;
-    width: 1.125rem;
-    height: 1.125rem;
-    border: 2px solid var(--agent);
-    border-radius: 9999px;
-    background-color: var(--bg);
-  }
-
-  .date-line > [data-mark="producers"]::before {
-    background-color: var(--agent);
-  }
-
-  .date-line > [data-pending]::before {
-    border-style: dashed;
-    border-color: var(--muted-fg);
-  }
-
-  .date-line > li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    top: 1.6rem;
-    bottom: 0.2rem;
-    left: calc(0.5625rem - 1px);
-    border-left: 2px solid var(--line-strong);
-  }
-
-  .date-line > li:has(+ [data-pending])::after {
-    border-left-style: dashed;
-  }
-
-  @media (min-width: 1024px) {
-    .date-line > li::before {
-      top: 0;
-    }
-
-    .date-line > li:not(:last-child)::after {
-      top: calc(0.5625rem - 1px);
-      right: -1.75rem;
-      bottom: auto;
-      left: 1.6rem;
-      border-top: 2px solid var(--line-strong);
-      border-left: 0;
-    }
-
-    .date-line > li:has(+ [data-pending])::after {
-      border-top-style: dashed;
-    }
-  }
-
-  .date-line-date {
-    @apply text-h3;
-  }
-
-  [data-pending] > .date-line-date {
-    @apply text-fg-soft;
-  }
-
-  .date-line-text {
-    @apply mt-2 max-w-[34em] text-ui-m text-fg-soft;
-  }
-
-  .date-line-after {
+  /* Verifactu: the exclusions and the check date */
+  .deadlines-after {
     @apply mt-6 grid gap-6 border-t border-hairline pt-8 md:mt-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-16;
   }
 

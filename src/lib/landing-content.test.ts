@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { viatsy as enViatsy } from '@/content/en/cases';
 import { viatsy as esViatsy } from '@/content/es/cases';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDates, verifactuDeadlineNote } from '@/content/es/verifactu';
 import { crumbName, hubNames } from '@/lib/crumb-names';
 import { locales } from '@/lib/i18n';
 import { metaOf } from '@/lib/llms';
@@ -116,43 +116,22 @@ describe('landing page prices', () => {
   });
 });
 
-describe('Verifactu dates', () => {
+describe('Verifactu deadlines', () => {
   const { deadlines, faq, hero } = SPANISH.verifactu;
-  const { companies, others, announcedOn, announcedTo, checkedOn } =
-    verifactuDates;
 
-  it('takes every date from the shared module', () => {
-    expect(hero.intro).toContain(companies);
-    expect(hero.intro).toContain(others);
-    expect(hero.intro).toContain(announcedTo);
-    expect(deadlines.rows.map((row) => row.date)).toEqual([
-      `antes del ${companies}`,
-      `antes del ${others}`,
-    ]);
+  it('takes the shared note and dates from one module', () => {
+    expect(hero.intro).toContain(verifactuDeadlineNote);
     expect(deadlines.producers).toContain(verifactuDates.producersFrom);
-    expect(deadlines.announced).toContain(announcedOn);
-    expect(deadlines.announced).toContain(announcedTo);
-    expect(deadlines.checked).toBe(`Fechas revisadas el ${checkedOn}.`);
+    expect(deadlines.checked).toBe(
+      `Información revisada el ${verifactuDates.checkedOn}.`,
+    );
   });
 
-  it('answers the deadline question with the same dates', () => {
+  it('answers the deadline question with the same note', () => {
     const answer = faq.items.find(
       (item) => item.id === 'verifactu-deadline',
     )?.answer;
-    for (const date of [companies, others, announcedOn, announcedTo]) {
-      expect(answer).toContain(date);
-    }
-  });
-
-  it('keeps the planned order of the deadline rows', () => {
-    expect(ids(deadlines.rows)).toEqual(['companies', 'others']);
-  });
-
-  it('says the postponement is not in the official gazette yet', () => {
-    expect(hero.intro).toContain('aún no está en el BOE');
-    expect(deadlines.announced).toContain(
-      'Hasta que esa modificación se publique en el BOE',
-    );
+    expect(answer).toContain(verifactuDeadlineNote);
   });
 
   it('never calls an adapted program certified nor writes the starred name', () => {

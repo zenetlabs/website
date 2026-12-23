@@ -31,7 +31,7 @@ All items are `TODO(albert)` markers listed in the appendix. Groups:
 - **Founder** (`founder.ts`, en and es): the photo (WebP up to 40 KB, twice the rendered size, under `public/`, with width and height) and the LinkedIn and GitHub URLs (they enable `sameAs`).
 - **Service pages** (five per locale, `service-pages/*.ts`): timelines, cases, FAQ answers, the Zapier/Make/n8n comparison, the stack and hosts, data-access promises, the training lead times and formats, where workshops can be held, and the legal wording of safe use.
 - **Pricing and services:** the `pricing.ts` lists, the `services.ts` maintenance tier names and scope, the about copy and the FAQ answers.
-- **Holded pair pages and Verifactu** (es): re-check the API, plugin and limit claims on holded.com/developers before the next deploy that touches them, the asesoría check, and the declaración responsable. **Re-check the BOE and the AEAT for the Verifactu dates before any deploy that touches them** (the announced October 2028 delay was not in the BOE on 2026-10-31).
+- **Holded pair pages and Verifactu** (es): re-check the API, plugin and limit claims on holded.com/developers before the next deploy that touches them, the asesoría check, and the declaración responsable. **Re-check the BOE and the AEAT before any deploy that touches Verifactu** (RDL 43/2026 was published on 2026-11-25; its parliamentary validation is unconfirmed, so the copy states no user deadlines).
 - **Email copy** (`src/server/lead-emails.ts`): the two-working-days promise and the booking confirmation.
 - **WebMCP copy** (`webmcp.ts`, en and es): live now on WebMCP-capable browsers.
 - **Optional, recommended once: an acceptance lead per locale on production** with two inboxes you control (the real form, both emails, the D1 row, then cleanup with the `[TEST]` SQL in RB 5). Production D1 is empty, so no real lead has ever crossed the live path. Check Resend's Emails and Suppressions if one email is missing.
@@ -217,11 +217,11 @@ git grep -n 'TODO(albert)' -- . ':!*.test.*' ':!*.md'
 - `src/content/es/travel-agencies.ts:28` confirm the timeline
 - `src/content/es/travel-agencies.ts:77` asesoría to confirm the REAV and registration wording here and in the documents item
 - `src/content/es/verifactu-page.ts:1` legal review of the whole page; re-check the BOE (RD 1007/2023 consolidated text) and the AEAT before each deploy and bump verifactuDates.checkedOn an...
-- `src/content/es/verifactu-page.ts:32` confirm Holded shows its declaración responsable for the current version
-- `src/content/es/verifactu-page.ts:37` confirm the timeline
-- `src/content/es/verifactu-page.ts:63` confirm the producers' date
-- `src/content/es/verifactu-page.ts:128` confirm Holded shows its declaración responsable for the current version
-- `src/content/es/verifactu.ts:1` re-check the BOE (RD 1007/2023, consolidated text) and the AEAT before each deploy; if the postponement is published, rewrite the strip and the FAQ an...
+- `src/content/es/verifactu-page.ts:24` confirm Holded shows its declaración responsable for the current version
+- `src/content/es/verifactu-page.ts:30` confirm the timeline
+- `src/content/es/verifactu-page.ts:51` confirm the producers' date
+- `src/content/es/verifactu-page.ts:120` confirm Holded shows its declaración responsable for the current version
+- `src/content/es/verifactu.ts:1` re-check the BOE and the AEAT before each deploy; user deadlines are deliberately not stated until the validation of RDL 43/2026 is confirmed.
 
 ### Case studies (18)
 
@@ -289,7 +289,7 @@ git grep -n 'TODO(albert)' -- . ':!*.test.*' ':!*.md'
 - `src/content/es/faq.ts:1` review answers
 - `src/content/es/founder.ts:11` founder photo (WebP ≤ 40 KB, 2× the rendered size) under public/, then set { src, width, height }
 - `src/content/es/founder.ts:13` LinkedIn / GitHub URLs
-- `src/content/es/home.ts:113` confirm Holded shows its declaración responsable for the current version
+- `src/content/es/home.ts:97` confirm Holded shows its declaración responsable for the current version
 - `src/content/es/pricing.ts:23` confirm every list
 - `src/server/lead-emails.ts:238` review the booking confirmation copy
 - `src/server/lead-emails.ts:267` review the confirmation copy and the two-working-days promise

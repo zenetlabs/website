@@ -1,6 +1,9 @@
 import { expect } from '@playwright/test';
 import { viatsyCase } from '../src/content/en/case-pages/viatsy';
-import { verifactuDates } from '../src/content/es/verifactu';
+import {
+  verifactuDates,
+  verifactuDeadlineNote,
+} from '../src/content/es/verifactu';
 import { formatPriceSummary } from '../src/lib/money';
 import { jsonLdBlocks } from '../test/json-ld';
 import { SERVICES } from '../test/page-content';
@@ -146,17 +149,14 @@ test.describe('Holded pairs', () => {
 });
 
 test.describe(VERIFACTU_PAGE, () => {
-  test('shows the checked dates, the disclaimer and no breadcrumb', async ({
+  test('shows the check date, the disclaimer and no breadcrumb', async ({
     page,
   }) => {
     await gotoHydrated(page, VERIFACTU_PAGE);
     const deadlines = page.locator('#deadlines');
+    await expect(deadlines).toContainText(verifactuDeadlineNote);
     await expect(deadlines).toContainText(
-      `antes del ${verifactuDates.companies}`,
-    );
-    await expect(deadlines).toContainText(`antes del ${verifactuDates.others}`);
-    await expect(deadlines).toContainText(
-      `Fechas revisadas el ${verifactuDates.checkedOn}.`,
+      `Información revisada el ${verifactuDates.checkedOn}.`,
     );
     await expect(page.locator('main')).toContainText(
       'no es asesoramiento fiscal ni jurídico',

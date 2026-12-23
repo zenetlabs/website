@@ -81,7 +81,7 @@ export const PAGES: Record<
 > &
   Record<ServicePageId, ServicePageEntry> &
   Record<LandingPageId, LandingPageEntry> = {
-  home: { slugs: { en: '/', es: '/' }, lastmod: '2026-11-29' },
+  home: { slugs: { en: '/', es: '/' }, lastmod: '2026-12-23' },
   services: {
     slugs: { en: '/services', es: '/servicios' },
     lastmod: '2026-11-29',
@@ -178,7 +178,7 @@ export const PAGES: Record<
     slugs: { es: '/verifactu-integracion' },
     route: '/verifactu',
     service: 'integration',
-    lastmod: '2026-11-29',
+    lastmod: '2026-12-23',
   },
   travelAgencies: {
     slugs: { es: '/sectores/agencias-de-viaje' },
@@ -201,7 +201,7 @@ export const PAGES: Record<
   },
   pricing: {
     slugs: { en: '/pricing', es: '/precios' },
-    lastmod: '2026-11-29',
+    lastmod: '2026-12-23',
   },
   calculator: {
     slugs: { en: '/pricing/calculator', es: '/precios/calculadora' },

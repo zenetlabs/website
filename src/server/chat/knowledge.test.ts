@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { verifactuDeadlineNote } from '@/content/es/verifactu';
 import { loadHomeContent, loadPricingContent } from '@/content/load';
 import { legalEntity } from '@/lib/content';
 import { locales } from '@/lib/i18n';
@@ -12,6 +13,7 @@ import { PrivacyEs } from '@/routes/{-$locale}/-legal/privacy-es';
 import * as extrasEn from '@/routes/{-$locale}/-legal/privacy-extras-en';
 import * as extrasEs from '@/routes/{-$locale}/-legal/privacy-extras-es';
 import { buildKnowledge } from '@/server/chat/knowledge';
+import { SPANISH } from '../../../test/landing';
 
 const LIVE: SiteFlags = {
   calculator: { published: true },
@@ -155,14 +157,25 @@ describe.each(locales)('buildKnowledge(%s) privacy', (locale) => {
 });
 
 describe('buildKnowledge differences', () => {
-  it('has the Verifactu dates and the Holded pages in Spanish only', async () => {
+  it('states no Verifactu deadline nor postponement on any Spanish surface', async () => {
+    const { home, faq } = await loadHomeContent('es');
+    const surfaces = [
+      JSON.stringify(home.verifactu),
+      faq.find(({ id }) => id === 'verifactu')?.answer,
+      JSON.stringify(SPANISH.verifactu),
+      await buildKnowledge('es', LIVE, 'chat'),
+    ];
+    for (const text of surfaces) {
+      expect(text).toContain('Verifactu');
+      expect(text).not.toMatch(/BOE|2027|2028|[Aa]plaza/);
+    }
+  });
+
+  it('has the Verifactu note and the Holded pages in Spanish only', async () => {
     const es = await buildKnowledge('es', LIVE, 'chat');
     const en = await buildKnowledge('en', LIVE, 'chat');
     expect(es).toContain('VERIFACTU');
-    expect(es).toContain('1 de enero de 2027');
-    expect(es).toContain(
-      'siguen valiendo el 1 de enero de 2027 para las sociedades y el 1 de julio de 2027 para el resto',
-    );
+    expect(es).toContain(verifactuDeadlineNote);
     expect(es).toContain('holdedPrestashop');
     expect(en).not.toContain('VERIFACTU');
   });

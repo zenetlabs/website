@@ -458,20 +458,17 @@ export type HoldedPairContent = {
 
 export type VerifactuPageContent = {
   meta: LandingMeta;
-  // The marks of the timeline, from `verifactu.ts`
-  dates: { producersFrom: string; announcedTo: string };
   hero: PageHero;
   facts: PageFacts;
   cta: PageCta;
   deadlines: SectionCopy & {
-    // Heads the timeline: the dates in force plus the announced postponement
-    label: string;
-    rows: readonly { id: 'companies' | 'others'; who: string; date: string }[];
-    announced: string;
+    affectedTitle: string;
+    affected: readonly string[];
     producers: string;
     exclusionsTitle: string;
     exclusions: readonly string[];
     checked: string;
+    source: { label: string; href: string };
   };
   requirements: SectionCopy & { items: readonly LedgerItem[] };
   work: SectionCopy & { items: readonly LedgerItem[]; limits: string };

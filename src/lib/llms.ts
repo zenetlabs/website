@@ -560,8 +560,11 @@ function verifactuBlocks(
   return [
     `### [${crumbName(hubNames(hub), 'verifactu')}](${pageUrl(locale, 'verifactu')})`,
     pageLead(body.hero),
-    deadlines.rows.map((row) => `- ${row.who}: ${row.date}`).join('\n'),
-    `${deadlines.announced} ${deadlines.producers}`,
+    [
+      `${deadlines.affectedTitle}:`,
+      ...deadlines.affected.map((who) => `- ${who}`),
+    ].join('\n'),
+    `${deadlines.producers} [${deadlines.source.label}](${deadlines.source.href})`,
     [
       deadlines.exclusionsTitle,
       ...deadlines.exclusions.map((item) => `- ${item}`),

@@ -1,27 +1,19 @@
 // TODO(albert): legal review of the whole page; re-check the BOE (RD 1007/2023 consolidated text) and the AEAT before each deploy and bump verifactuDates.checkedOn and the verifactu lastmod
 import { services } from '@/content/es/services';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDates, verifactuDeadlineNote } from '@/content/es/verifactu';
 import type { VerifactuPageContent } from '@/content/types';
 import { formatMoney, formatPrice, formatPriceSummary } from '@/lib/money';
 
 const [row] = services.integration.prices;
 const price = formatPrice('es', row);
 const diagnostic = formatPriceSummary('es', services.diagnostic.prices);
-const {
-  companies,
-  others,
-  announcedOn,
-  announcedTo,
-  producersFrom,
-  checkedOn,
-} = verifactuDates;
+const { producersFrom, checkedOn } = verifactuDates;
 
 export const verifactuPage = {
-  dates: { producersFrom, announcedTo },
   meta: {
     metaTitle: 'Integración con Verifactu para pymes | Zenet Labs',
     description:
-      'Qué exige Verifactu, a quién y desde cuándo, y cómo hacemos que tu tienda, tu CRM o tu ERP facturen con un programa adaptado. Con fechas revisadas.',
+      'Qué exige Verifactu y a quién afecta, y cómo hacemos que tu tienda, tu CRM o tu ERP facturen con un programa de facturación adaptado.',
   },
   hero: {
     title: {
@@ -31,7 +23,7 @@ export const verifactuPage = {
     },
     // TODO(albert): confirm Holded shows its declaración responsable for the current version
     lead: 'Te ayudamos a que tu tienda, tu CRM o tu ERP facturen a través de un programa adaptado, como Holded.',
-    intro: `Verifactu es el reglamento (RD 1007/2023) que fija qué debe cumplir el programa con el que emites tus facturas: que cada factura deje un registro que no se pueda alterar y que lleve un código QR. Según la norma en vigor, las sociedades deben tenerlo adaptado antes del ${companies} y los autónomos y el resto, antes del ${others}; Hacienda ha anunciado que lo aplazará a ${announcedTo}, pero aún no está en el BOE. El diagnóstico cuesta ${diagnostic} y un proyecto de integración, ${price}, IVA no incluido.`,
+    intro: `Verifactu es el reglamento (RD 1007/2023) que fija qué debe cumplir el programa con el que emites tus facturas: que cada factura deje un registro que no se pueda alterar y que lleve un código QR. ${verifactuDeadlineNote} El diagnóstico cuesta ${diagnostic} y un proyecto de integración, ${price}, IVA no incluido.`,
   },
   facts: {
     who: 'Sociedades, autónomos y demás negocios que facturan con un programa, sobre todo si las facturas salen de varios sitios: tienda, TPV, CRM o un programa propio',
@@ -46,21 +38,16 @@ export const verifactuPage = {
     button: 'Reservar una llamada',
   },
   deadlines: {
-    title: { before: 'Quién debe cumplir ', emphasis: 'y cuándo', after: '' },
-    label: 'Calendario: la norma en vigor y el aplazamiento anunciado',
-    rows: [
-      {
-        id: 'companies',
-        who: 'Contribuyentes del Impuesto sobre Sociedades',
-        date: `antes del ${companies}`,
-      },
-      {
-        id: 'others',
-        who: 'El resto: autónomos con actividad económica, no residentes con establecimiento permanente y entidades en atribución de rentas, como las comunidades de bienes',
-        date: `antes del ${others}`,
-      },
+    title: {
+      before: 'A quién afecta y ',
+      emphasis: 'cómo confirmar tu plazo',
+      after: '',
+    },
+    affectedTitle: 'Quién debe cumplirlo',
+    affected: [
+      'Contribuyentes del Impuesto sobre Sociedades',
+      'El resto: autónomos con actividad económica, no residentes con establecimiento permanente y entidades en atribución de rentas, como las comunidades de bienes',
     ],
-    announced: `El ${announcedOn}, el Ministerio de Hacienda anunció en una nota que modificará el reglamento para que estas obligaciones se apliquen a partir de ${announcedTo}, a la vez que la factura electrónica obligatoria entre empresas. Hasta que esa modificación se publique en el BOE, las que cuentan son las fechas de la norma en vigor.`,
     // TODO(albert): confirm the producers' date
     producers: `Los fabricantes de programas de facturación ya deben ofrecerlos adaptados desde el ${producersFrom}.`,
     exclusionsTitle: 'No te afecta si…',
@@ -69,7 +56,11 @@ export const verifactuPage = {
       'Tu domicilio fiscal está en el País Vasco o en Navarra y tributas con sus normas forales, que tienen sistemas propios, como TicketBAI en el País Vasco.',
       'No usas ningún programa para facturar: Verifactu regula los programas, no obliga a empezar a usar uno.',
     ],
-    checked: `Fechas revisadas el ${checkedOn}.`,
+    checked: `Información revisada el ${checkedOn}.`,
+    source: {
+      label: 'Plazos vigentes en la Agencia Tributaria',
+      href: 'https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu.html',
+    },
   },
   requirements: {
     title: {
@@ -163,7 +154,7 @@ export const verifactuPage = {
       {
         id: 'verifactu-deadline',
         question: '¿Cuándo tengo que estar listo de verdad?',
-        answer: `Con la norma en vigor, antes del ${companies} si tu negocio paga el Impuesto sobre Sociedades y antes del ${others} en el resto de casos. Hacienda anunció el ${announcedOn} que lo aplazará a ${announcedTo}, pero mientras no se publique en el BOE conviene planificar con las fechas actuales: una integración lleva semanas, no días.`,
+        answer: `${verifactuDeadlineNote} Conviene planificarlo con margen: una integración lleva semanas, no días.`,
       },
       {
         id: 'verifactu-mode',

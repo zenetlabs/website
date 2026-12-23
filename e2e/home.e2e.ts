@@ -227,17 +227,18 @@ for (const home of HOMES) {
   });
 }
 
-test('the Verifactu strip is Spanish only and dated', async ({ page }) => {
+test('the Verifactu strip is Spanish only and says when it was checked', async ({
+  page,
+}) => {
   await gotoHydrated(page, '/');
   await expect(page.locator('#verifactu')).toHaveCount(0);
   await gotoHydrated(page, '/es');
   const strip = page.locator('#verifactu');
   for (const text of [
-    '1 de enero de 2027',
-    '1 de julio de 2027',
+    'plazos vigentes',
     'SII',
     'País Vasco',
-    'Fechas revisadas el',
+    'Información revisada el',
   ]) {
     await expect(strip).toContainText(text);
   }

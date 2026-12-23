@@ -7,7 +7,7 @@ import { HeroActions, PageHero } from '@/components/page-hero';
 import { Includes, PriceTicket } from '@/components/price-ticket';
 import { Container, Section } from '@/components/section';
 import { StickyZone } from '@/components/sticky-cta';
-import { EYEBROW, H3, PROSE } from '@/components/ui';
+import { H3, PROSE, TEXT_LINK } from '@/components/ui';
 import type {
   DeskCloseCopy,
   Services,
@@ -17,48 +17,6 @@ import type {
 import { hubNames } from '@/lib/crumb-names';
 import type { Locale } from '@/lib/i18n';
 import { serviceOf } from '@/lib/page-registry';
-
-type Mark = { id: string; date: string; text: string; pending?: boolean };
-
-// The dates in the order they fall: the programs first, then each group of
-// taxpayers, then the postponement Hacienda announced, drawn as pending until
-// the BOE publishes it.
-function DateLine({
-  deadlines,
-  dates,
-}: {
-  deadlines: VerifactuPageContent['deadlines'];
-  dates: VerifactuPageContent['dates'];
-}) {
-  const marks: readonly Mark[] = [
-    { id: 'producers', date: dates.producersFrom, text: deadlines.producers },
-    ...deadlines.rows.map((row) => ({
-      id: row.id,
-      date: row.date,
-      text: row.who,
-    })),
-    {
-      id: 'announced',
-      date: dates.announcedTo,
-      text: deadlines.announced,
-      pending: true,
-    },
-  ];
-  return (
-    <ol aria-labelledby="deadlines-title" className="date-line">
-      {marks.map((mark) => (
-        <li
-          key={mark.id}
-          data-mark={mark.id}
-          data-pending={mark.pending ? '' : undefined}
-        >
-          <p className="date-line-date">{mark.date}</p>
-          <p className="date-line-text">{mark.text}</p>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 export function VerifactuPage({
   locale,
@@ -101,9 +59,18 @@ export function VerifactuPage({
       />
       <StickyZone locale={locale}>
         <Section id="deadlines" title={deadlines.title} lead={copy.hero.intro}>
-          <p className={EYEBROW}>{deadlines.label}</p>
-          <DateLine deadlines={deadlines} dates={copy.dates} />
-          <div className="date-line-after">
+          <h3 className={H3}>{deadlines.affectedTitle}</h3>
+          <BulletList items={deadlines.affected} className={`mt-4 ${PROSE}`} />
+          <p className={`mt-5 ${PROSE}`}>{deadlines.producers}</p>
+          <p className="mt-5">
+            <a
+              href={deadlines.source.href}
+              className={`font-medium ${TEXT_LINK}`}
+            >
+              {deadlines.source.label}
+            </a>
+          </p>
+          <div className="deadlines-after">
             <div>
               <h3 className={H3}>{deadlines.exclusionsTitle}</h3>
               <BulletList

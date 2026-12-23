@@ -2,7 +2,6 @@ import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { consent as consentEn } from '@/content/en/consent';
 import { consent as consentEs } from '@/content/es/consent';
-import { verifactuDates } from '@/content/es/verifactu';
 import {
   loadContactContent,
   loadHoldedPairContent,
@@ -202,9 +201,6 @@ async function landingLeads(
   return Promise.all([...services, ...holded, ...sector]);
 }
 
-// The page says "the dates in the table"; the visitor of the chat sees no table.
-const VERIFACTU_PENDING = `El ${verifactuDates.announcedOn}, Hacienda anunció que modificará el reglamento para aplicar estas obligaciones a partir de ${verifactuDates.announcedTo}. Hasta que esa modificación se publique en el BOE, siguen valiendo el ${verifactuDates.companies} para las sociedades y el ${verifactuDates.others} para el resto.`;
-
 async function verifactuLines(locale: Locale, site: SiteFlags) {
   if (locale !== 'es' || !pagesIn(locale, site).includes('verifactu'))
     return [];
@@ -212,8 +208,7 @@ async function verifactuLines(locale: Locale, site: SiteFlags) {
   const { deadlines } = copy;
   return [
     `- ${hub.landing.verifactu ?? 'Verifactu'}: ${pageLead(copy.hero)}`,
-    ...deadlines.rows.map((row) => `- ${row.who}: ${row.date}`),
-    `- ${VERIFACTU_PENDING}`,
+    ...deadlines.affected.map((who) => `- Afecta a: ${who}`),
     `- ${deadlines.producers}`,
     `- ${deadlines.checked}`,
   ];
