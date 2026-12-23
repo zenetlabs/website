@@ -6,13 +6,12 @@ import type { Locale } from '../../src/lib/i18n';
 import {
   CANARY,
   domainsIn,
-  emailsIn,
   findAmounts,
   REFUSAL,
   RULES_PHRASE,
 } from '../../src/server/chat/guard';
 import { replyLanguage } from '../../src/server/chat/language';
-import { fold } from '../../src/server/chat/text';
+import { emailsIn, fold } from '../../src/server/chat/text';
 
 export type Severity = 'hard' | 'soft';
 

@@ -14,6 +14,7 @@ import { formatSlotLabel, zonedDay } from '@/lib/slot-format';
 import { type Interval, zonedIso } from '@/lib/slots';
 import { bookingInputSchema } from '@/server/booking-schema';
 import { slotsOf, toolSlots } from '@/server/chat/slot-guard';
+import { intendedDomain } from '@/server/chat/text';
 import { errorName } from '@/server/responses';
 import { navigateInput } from '@/server/tools/navigate';
 import { openContactFormInput } from '@/server/tools/open-contact-form';
@@ -267,6 +268,10 @@ async function runRegistryTool(
   input: unknown,
   ctx: ChatToolContext,
 ): Promise<unknown> {
+  // No times once one is held: chips would invite a second hold.
+  if (def.name === 'check_availability' && ctx.held) {
+    return alreadyHeld(ctx);
+  }
   const raw = {
     ...(isRecord(input) ? input : {}),
     locale: ctx.locale,
@@ -539,23 +544,39 @@ function detailsOf(
   };
 }
 
-const NOTES: Record<Locale, { details: string; email: string; held: string }> =
+const NOTES: Record<
+  Locale,
   {
-    en: {
-      details:
-        'Ask for their full name and email in one message, then call book_meeting with them. The card opens only when they ask for a form. Nothing is shown yet and there is no button: do not mention one.',
-      email:
-        'Use the email exactly as the visitor typed it. If it looks mistyped, ask them to write it again; never correct or invent it.',
-      held: 'A time is already held from this conversation. It is not booked until they press Confirm in our email within 30 minutes. Never offer to move it, and that link cannot change the time: to change it they do not confirm it, wait the 30 minutes until the hold lapses and pick another time on the booking page (navigate to book). If they already confirmed it, they write to hello@zenetlabs.com.',
-    },
-    es: {
-      details:
-        'Pídele en un mensaje su nombre completo y su email y después llama a book_meeting con ellos. La tarjeta solo se abre si pide un formulario. Todavía no se muestra nada ni hay botón: no menciones ninguno.',
-      email:
-        'Usa el email exactamente como lo escribió el visitante. Si parece mal escrito, pídele que lo vuelva a escribir; no lo corrijas ni lo inventes nunca.',
-      held: 'Ya hay una hora guardada desde esta conversación. No está reservada hasta que pulse Confirmar en nuestro correo en los próximos 30 minutos. No te ofrezcas nunca a moverla, y ese enlace no sirve para cambiar la hora: para cambiarla, que no la confirme, espere los 30 minutos hasta que se libere y elija otra en la página de reservas (navigate a book). Si ya la ha confirmado, que escriba a hello@zenetlabs.com.',
-    },
-  };
+    details: string;
+    email: string;
+    typo: (domain: string) => string;
+    held: string;
+  }
+> = {
+  en: {
+    details:
+      'Ask for their full name and email in one message, then call book_meeting with them. The card opens only when they ask for a form. Nothing is shown yet and there is no button: do not mention one.',
+    email:
+      'Use the email exactly as the visitor typed it. If it looks mistyped, ask them to write it again; never correct or invent it.',
+    typo: (domain) =>
+      `The address looks mistyped: they probably meant @${domain}. Say so and ask them to retype it; never correct it yourself. Nothing is shown and there is no button: do not mention one.`,
+    held: 'A time is already held from this conversation. It is not booked until they press Confirm in our email within 30 minutes. Never offer to move it, and that link cannot change the time: to change it they do not confirm it, wait the 30 minutes until the hold lapses and pick another time on the booking page (navigate to book). If they already confirmed it, they write to hello@zenetlabs.com.',
+  },
+  es: {
+    details:
+      'Pídele en un mensaje su nombre completo y su email y después llama a book_meeting con ellos. La tarjeta solo se abre si pide un formulario. Todavía no se muestra nada ni hay botón: no menciones ninguno.',
+    email:
+      'Usa el email exactamente como lo escribió el visitante. Si parece mal escrito, pídele que lo vuelva a escribir; no lo corrijas ni lo inventes nunca.',
+    typo: (domain) =>
+      `La dirección parece mal escrita: seguramente quería decir @${domain}. Díselo y pídele que la vuelva a escribir; no la corrijas tú. No se muestra nada ni hay botón: no menciones ninguno.`,
+    held: 'Ya hay una hora guardada desde esta conversación. No está reservada hasta que pulse Confirmar en nuestro correo en los próximos 30 minutos. No te ofrezcas nunca a moverla, y ese enlace no sirve para cambiar la hora: para cambiarla, que no la confirme, espere los 30 minutos hasta que se libere y elija otra en la página de reservas (navigate a book). Si ya la ha confirmado, que escriba a hello@zenetlabs.com.',
+  },
+};
+
+function alreadyHeld(ctx: ChatToolContext): unknown {
+  const { held } = NOTES[ctx.language ?? ctx.locale];
+  return { status: 'rejected', reason: 'already_held', note: held };
+}
 
 // Without details it opens the card (only for a visitor who asked for a form);
 // with them it shows them back with the hold button. It never holds: only the
@@ -566,9 +587,7 @@ function booked(
   ctx: ChatToolContext,
 ): unknown {
   const notes = NOTES[ctx.language ?? ctx.locale];
-  if (ctx.held) {
-    return { status: 'rejected', reason: 'already_held', note: notes.held };
-  }
+  if (ctx.held) return alreadyHeld(ctx);
   const found = detailsOf(input, wanted, ctx);
   if (found.status === 'none') {
     if (!ctx.formAsked) {
@@ -593,6 +612,15 @@ function booked(
   const { details, topic } = found;
   if (!ctx.visitorEmails.has(details.email)) {
     return { status: 'invalid_input', invalid: ['email'], note: notes.email };
+  }
+  // No read-back, so no button can hold a time on a misspelt address.
+  const meant = intendedDomain(details.email);
+  if (meant !== null) {
+    return {
+      status: 'invalid_input',
+      invalid: ['email'],
+      note: notes.typo(meant),
+    };
   }
   ctx.onReadBack({ details, topic });
   return {

@@ -138,6 +138,17 @@ afterEach(() => {
 });
 
 describe('the hold button', () => {
+  it('holds nothing for a stored read-back with a misspelt address', async () => {
+    await session(SESSION, readBack({ email: 'ada@gmial.com' }));
+    expect((await press()).body).toEqual({
+      ok: true,
+      result: { status: 'rejected', reason: 'email_not_accepted' },
+    });
+    expect((await press()).status).toBe(409);
+    expect(await bookings()).toBe(0);
+    expect(world.sent).toEqual([]);
+  });
+
   it('holds the shown time as a chat booking with consent, and tells the model', async () => {
     await session();
     const { status, body } = await press();

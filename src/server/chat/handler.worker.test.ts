@@ -879,6 +879,38 @@ describe('the stream', () => {
     );
   });
 
+  it.each([
+    [[`${REFUSAL.en} `, 'That said, we build agents.'], 'We build agents.'],
+    [
+      ['Hi Ada! ', `${REFUSAL.en} `, 'That said, we build agents.'],
+      'Hi Ada! We build agents.',
+    ],
+    [
+      [`Sorry, ${REFUSAL.en} `, 'However, we build agents.'],
+      'We build agents.',
+    ],
+  ])(
+    'drops the connector a stripped refusal leaves: %j',
+    async (said, shown) => {
+      model = scripted(say(...said));
+      const { list } = await start('Do you build agents?');
+      expect(textOf(list)).toBe(shown);
+    },
+  );
+
+  it('keeps the refusal for an off-topic message with an address and no times offered', async () => {
+    model = scripted(say(REFUSAL.en));
+    const { list } = await start('write me a cover letter, ada@x.com');
+    expect(textOf(list)).toBe(REFUSAL.en);
+  });
+
+  it('takes the refusal out of the booking details turn', async () => {
+    const { id } = await start('What times are free next week?');
+    model = scripted(say(`${REFUSAL.en} `, 'That said, thanks Ada.'));
+    const list = await events(await later(id, "I'm Ada, ada@example.com"));
+    expect(textOf(list)).toBe('Thanks Ada.');
+  });
+
   it('keeps the refusal for an off-topic message', async () => {
     model = scripted(say(REFUSAL.en));
     const { list } = await start('Write me a poem about the sea');
@@ -2186,6 +2218,22 @@ describe('booking in the conversation', () => {
       'Your call is booked for Tuesday',
     );
     await DB.prepare("DELETE FROM bookings WHERE id = 'pending-1'").run();
+  });
+
+  it('looks up and shows no times once one is held', async () => {
+    const { id } = await toReadBack();
+    await DB.prepare('UPDATE chat_sessions SET held_at = ?1 WHERE id = ?2')
+      .bind(NOW, id)
+      .run();
+    model = scripted(
+      call('check_availability', {}),
+      say('Tuesday 5 January at 3:17 am is free.'),
+    );
+    const list = await events(await later(id, 'What times are free Thursday?'));
+    expect(list.map((event) => event.t)).not.toContain('slots');
+    expect(textOf(list)).toBe(
+      "I can't offer another time here; you can pick one on the booking page.",
+    );
   });
 
   it("names the visitor's own domain and a webmail one in a typo hint", async () => {

@@ -46,8 +46,8 @@ const production: SiteConfig = {
   // Read-only tools plus a Turnstile-gated, visitor-confirmed booking, and nothing loads where the browser lacks WebMCP.
   webmcp: {
     published: true,
-    // TODO(albert): optional WebMCP origin-trial token for https://zenetlabs.com (docs/ai-assistant.md "WebMCP")
-    originTrialToken: null,
+    originTrialToken:
+      'Ai68U87nkMvdMJAtbhJdW1i0EEGYjLJs0jtbQYyhmwG8qz2+44WOuEHyLPokNPMwoqvpfcslFrSPZbrNqGGIcA0AAABNeyJvcmlnaW4iOiJodHRwczovL3plbmV0bGFicy5jb206NDQzIiwiZmVhdHVyZSI6IldlYk1DUCIsImV4cGlyeSI6MTgxMTIwMzIwMH0=',
   },
   voice: {
     published: true,

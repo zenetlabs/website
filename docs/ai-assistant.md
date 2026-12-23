@@ -196,6 +196,7 @@ The tool set is the R9 registry, adapted in `src/server/chat/tools.ts`: the same
 | no name and no email otherwise (a chip's pick never opens the card) | `invalid_input` with `missing: 'details'` and a note to ask for them | nothing |
 | only one of them | `invalid_input` with `missing` (`invalid` for a field the booking schema refuses) | nothing |
 | both, but an email the visitor never typed (a silently fixed typo, an invented address; the set is the live read-back's address plus those typed in the loaded history and the message) | `invalid_input` with `invalid: ['email']` and a note to ask the visitor | nothing |
+| both, a typed address on a misspelt webmail domain (`intendedDomain` in `text.ts`; exact matches such as `gmial.com`) | `invalid_input` with `invalid: ['email']` and a note naming the likely domain; the hold endpoint also refuses a stored one (`rejected: email_not_accepted`) | nothing |
 | both, after a time was held from the session | `rejected: already_held` with a note (confirm from the email, or change it on the booking page) | nothing |
 | both | answers `read_back` with `held: false`; once the turn shows it (not stopped, not failed), the handler stores it as the session's one live read-back (`chat_sessions.read_back`, migration `0007`: a new id, the details, topic, locale, zone, `CONSENT_VERSION`, `state: 'shown'`), so a failed turn keeps the previous button; nothing is held or sent | `read_back` event with the `id`: the website's own block (When, Name, Email, Company, the fixed consent line with the privacy link) and one button, "Yes, hold this time" / "Sí, reserva esta hora" |
 
@@ -268,7 +269,8 @@ The ordered recipe (owner steps, the flip PR with its `CONSENT_VERSION`, privacy
 - **Exit code:** non-zero when the run broke (no panel, no reply, no chips) or a hard check failed. Soft checks only flag.
 - **Judging:** the agent that ran it reads `report.md` and the screenshots and judges every answer against its "good answer", the reference and the site. A wording-dependent miss is rerun once before it counts; a guard, hold, host or leak failure is not.
 - **Subsets:** Playwright flags pass through, for example `pnpm assistant:check --grep "B-"` (booking) or `--grep " (EN|ES)-0[2-4]| Pr\d"` after a price change (the grep ignores case, so the leading space keeps `S-en-02` out). Run all of it after a change to `prompt.ts`, `knowledge.ts`, the guards, `intent.ts`, the chat tools, the model or its settings; after a content-only change, the scenarios that read that content.
-- **Owner only, not covered:** one real Turnstile `[TEST]` chat (production or a preview alias, clean Chrome) after a deploy that touches the panel, the bot check, Turnstile config or the chat route; a real voice call per locale; WebMCP in real Chrome (optional); a booking confirmed from a real email on the test calendar when booking code changes.
+- **Real bot check, not covered:** after a deploy that touches the panel, the bot check, Turnstile config or the chat route, an agent sends one `[TEST]` chat (production or a preview alias) in the Orca browser (passed 2026-12-23), then deletes that session (`DELETE FROM chat_sessions WHERE is_test = 1`, above). Ask for the owner's clean Chrome only if a checkbox shows.
+- **Owner only, not covered:** a real voice call per locale (the box has no microphone or TTS, and headless Chromium gets the checkbox); WebMCP in real Chrome (optional); a booking confirmed from a real email on the test calendar when booking code changes.
 
 Read the `chat: turn` lines (`steps`, `inputTokens`, `neurons`): the tool schemas and tool results raise the input per step, so if any step goes over 16,000 tokens raise the prompt constant in `reservationFor` (`usage.ts`) to the measured p95 plus a margin and update `usage.test.ts` and the Money caps line.
 
@@ -293,7 +295,7 @@ The site registers its tools with the browser's WebMCP API, so an agent running 
 Checked 2026-11-01:
 
 - **Spec:** W3C Web Machine Learning Community Group, "WebMCP", Draft Community Group Report of 27 October 2026 (`index.bs` last changed 2026-10-27, commit `6838130ef`). Not on the W3C Standards Track. The entry point is `partial interface Document { readonly attribute ModelContext modelContext; }`, with `registerTool(tool, { signal })` (async, rejects a duplicate name with `InvalidStateError`), `getTools()` and `executeTool()`. `ToolExecuteCallbackOptions` is only `{ signal }`: there is no user-interaction API, so the booking gate is always the in-page dialog. A tool's result is serialised as JSON; a rejection reaches the agent as an opaque error, so `execute` never throws.
-- **Chrome:** developer flag `chrome://flags/#enable-webmcp-testing` (146+), origin trial M149 to M156 with an extension to desktop M162 filed on 2026-09-28. `navigator.modelContext` is deprecated (M150) and absent in Chrome 156 (probe): the code prefers `document.modelContext` and falls back to `navigator.modelContext` for the 146 to 148 developer trial and polyfills. The imperative-API page was last updated 2026-10-16.
+- **Chrome:** developer flag `chrome://flags/#enable-webmcp-testing` (146+), origin trial from M149; our token is valid up to Chrome 166. `navigator.modelContext` is deprecated (M150) and absent in Chrome 156 (probe): the code prefers `document.modelContext` and falls back to `navigator.modelContext` for the 146 to 148 developer trial and polyfills. The imperative-API page was last updated 2026-10-16.
 - **Local probe:** Playwright's Chrome for Testing 156 exposes `document.modelContext` only behind `--enable-blink-features=WebMCP`. It does not validate input against the schema, and `executeTool` takes the registered tool object (from `getTools()`), not its name.
 - Re-check the spec and Chrome page when the trial ends.
 
@@ -333,9 +335,9 @@ Bookings made this way are stored as channel `web`, like the booking door's: set
 
 `open_contact_form` takes `message` (1 to 1,500 characters), builds `contactWithMessage(locale, message)` and navigates with `navigate`'s scheduling (after the result). On the contact page it navigates nowhere and answers `{ url, current: true }`, so what the visitor typed is never replaced: the agent gives them the message to paste, and the page's message door opens (`showContactForm()`). The visitor reviews the form, adds name, email and consent and sends it themselves: no lead endpoint or Turnstile change, and no `POST /api/lead` from any surface.
 
-### Origin-trial token (owner, optional)
+### Origin-trial token
 
-Stable Chrome 149 to 156 exposes the API only to origins with a token, or behind the flag. To enable it for everyone: register the "WebMCP" trial for `https://zenetlabs.com` (the `www` host redirects, so no subdomain matching) at the Chrome Origin Trials console, put the token in `webmcp.originTrialToken` in `site.config.ts` production, run the gate at `low`, deploy, and check that `<meta http-equiv="origin-trial">` is in the production HTML. The token is public by design, expires with the trial (Chrome ignores an expired token) and never goes in the vault.
+Without a token or the flag, stable Chrome does not expose the API during the trial. The token for `https://zenetlabs.com` is in `webmcp.originTrialToken` in `site.config.ts` production (local stays `null`). It expires on 25 May 2027 (Chrome up to 166), and Chrome ignores it after that; renewal goes through "My registrations" in the Chrome Origin Trials console under the owner's Google account. A new token is a `low` PR: replace it there and in `src/site-config.test.ts`, then check that `<meta http-equiv="origin-trial">` is in the production HTML. The token is public by design and never goes in the vault.
 
 ### Tests
 

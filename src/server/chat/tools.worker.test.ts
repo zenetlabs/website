@@ -770,8 +770,8 @@ describe('book_meeting in the conversation', () => {
   });
 
   it('takes only an address the visitor typed: a silently fixed typo or an invented one is refused', async () => {
-    const typed = context({ visitorEmails: new Set(['ada@gmial.com']) });
-    for (const email of ['ada@gmail.com', 'someone@example.org']) {
+    const typed = context({ visitorEmails: new Set(['ada@acme.example']) });
+    for (const email of ['ada@acme.test', 'someone@example.org']) {
       expect(
         await run(chatTools(typed), 'book_meeting', { ...DETAILS, email }, [
           user('book me'),
@@ -785,11 +785,46 @@ describe('book_meeting in the conversation', () => {
       await run(
         chatTools(typed),
         'book_meeting',
-        { ...DETAILS, email: 'Ada@GMIAL.com' },
+        { ...DETAILS, email: 'Ada@ACME.example' },
         [user('book me'), ...offered(SLOT)],
       ),
-    ).toMatchObject({ status: 'read_back', email: 'ada@gmial.com' });
+    ).toMatchObject({ status: 'read_back', email: 'ada@acme.example' });
   });
+
+  it.each([
+    ['ada@gmial.com', '@gmail.com'],
+    ['ada@HOTMIAL.com', '@hotmail.com'],
+    ['ada@icloud.co', '@icloud.com'],
+  ])(
+    'shows nothing back for a misspelt webmail address (%s)',
+    async (email, meant) => {
+      const typed = context({ visitorEmails: new Set([email.toLowerCase()]) });
+      expect(
+        await run(chatTools(typed), 'book_meeting', { ...DETAILS, email }, [
+          user('book me'),
+          ...offered(SLOT),
+        ]),
+      ).toMatchObject({
+        status: 'invalid_input',
+        invalid: ['email'],
+        note: expect.stringContaining(meant),
+      });
+      expect(readBacks).toEqual([]);
+    },
+  );
+
+  it.each(['ada@gmail.com', 'ada@yahoo.co.uk', 'ada@ymail.com', 'ada@me.com'])(
+    'shows back a real address (%s)',
+    async (email) => {
+      const typed = context({ visitorEmails: new Set([email]) });
+      expect(
+        await run(chatTools(typed), 'book_meeting', { ...DETAILS, email }, [
+          user('book me'),
+          ...offered(SLOT),
+        ]),
+      ).toMatchObject({ status: 'read_back', email });
+    },
+  );
 
   it('shows nothing back once a time was held from the conversation', async () => {
     expect(

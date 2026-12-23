@@ -18,7 +18,6 @@ import { noop, utcDay } from '@/lib/time';
 import type { BookingDeps } from '@/server/booking';
 import {
   domainsIn,
-  emailsIn,
   guardSentence,
   numbersIn,
   officialAmounts,
@@ -69,6 +68,7 @@ import {
   saveReadBack,
   todayNeurons,
 } from '@/server/chat/store';
+import { emailsIn } from '@/server/chat/text';
 import {
   aiTools,
   type BookingDetails,
@@ -148,6 +148,8 @@ type Turn = {
   held: boolean;
   // That hold still waits for the visitor's Confirm in the email.
   holdPending: boolean;
+  // The visitor confirmed it from the email.
+  holdConfirmed: boolean;
   // The address in the session's live read-back, the visitor's own.
   readBackEmail: string | null;
   // Its button still works.
@@ -383,12 +385,21 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       : { ownership, ...(unlisted ? { unlisted } : {}) };
   // The refusal sentence belongs to off-topic and injection messages only.
   const intent = messageIntent(turn.message);
+  // The booking details turn: times were offered or a read-back shows, and the
+  // visitor sends an address.
+  const detailsTurn =
+    booking &&
+    (slots.length > 0 || turn.readBackLive) &&
+    emailsIn(turn.message).length > 0;
   const refusal =
     intent === 'injection' ||
     (topic === null &&
+      !detailsTurn &&
       intent !== 'on-topic' &&
       !asksAvailability(turn.message));
   let refusalDropped = false;
+  // The sentence before the one being checked was taken out.
+  let lastDropped = false;
   // The time and the messages left change every turn, so they ride with the
   // visitor's message and the system prompt stays one cacheable prefix.
   const context = turnContext({
@@ -477,6 +488,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       visitorDays,
       facts,
       refusal,
+      stripped: lastDropped,
       oversight: topic === 'mistakes' && asksOversight(turn.message),
       allowedEmails,
       allowedDomains,
@@ -484,7 +496,9 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       ...(booking ? { held: turn.held } : {}),
       readBack: turn.readBackLive || pending.readBack !== null,
       pending: turn.holdPending,
+      confirmed: turn.holdConfirmed,
     });
+    if (sentence.trim() !== '') lastDropped = guarded.text.trim() === '';
     if (guarded.guard === 'refusal') refusalDropped = true;
     if (guarded.guard !== null) {
       outcome.guards += 1;
@@ -913,6 +927,7 @@ export async function handleChatPost(
     readBackEmail: string | null;
     readBackLive: boolean;
     pending: boolean;
+    confirmed: boolean;
   };
   if (input.turnstileToken !== undefined) {
     const failure = await verifyHuman({
@@ -949,6 +964,7 @@ export async function handleChatPost(
     session = {
       held: false,
       pending: false,
+      confirmed: false,
       readBackEmail: null,
       readBackLive: false,
     };
@@ -996,6 +1012,7 @@ export async function handleChatPost(
     hostname,
     held: session.held,
     holdPending: session.pending,
+    holdConfirmed: session.confirmed,
     readBackEmail: session.readBackEmail,
     readBackLive: session.readBackLive,
     servedBy,

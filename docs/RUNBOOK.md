@@ -330,7 +330,7 @@ Every recipe below was dry-run on 2026-11-01: the flag was set in the production
 | `ga4Id` | `site.config.ts` | set (`null` turns GA4 off) | banner, consent, GA4, the legal-page variants | the flag |
 | `assistant.published` | `site.config.ts` | `true` (2026-11-06) | the launcher, the panel, `POST /api/chat`, the privacy section | the flag or the budget |
 | `voice.published` and `voice.agents` | `site.config.ts` | `true` (2026-11-10), both agent ids set | the call doors on home, the callout on `/contact`, the mint, the bearer tools, `microphone=(self)` | ElevenLabs, or the flag |
-| `webmcp.published`, `webmcp.originTrialToken` | `site.config.ts` | `true`, `null` | the WebMCP chunk, the origin-trial meta tag | the flag |
+| `webmcp.published`, `webmcp.originTrialToken` | `site.config.ts` | `true`, token in (expires 25 May 2027) | the WebMCP chunk, the origin-trial meta tag | the flag |
 | `access` | `site.config.ts` (`productionServer`) | set (team domain and AUD) | `/internal/*` (404 without it) | set it back to `null` |
 | Spanish entity `address` | `src/content/es/entity.ts` | `null` | which entity every `es` page names | none (a legal fact) |
 
@@ -365,7 +365,7 @@ Every recipe ends the same way: after the deploy run `bash scripts/smoke.sh`, ch
 ### `assistant.published` (level `high`)
 
 1. Owner: raise `dailyNeuronBudget` to the spend wanted (the account is on Workers Paid), optional AI Gateway name, review the prompt and copy ([owner checklist](owner-checklist.md), P2). If a deploy with the `AI` binding fails naming AI, add Account, Workers AI, Read to the deploy token.
-2. Run `pnpm assistant:check` on the flip branch and judge its report ([ai-assistant.md](ai-assistant.md), Activation). Then the preview check with the flag on (`--preview-alias <alias>`): one owner `[TEST]` chat in a clean browser profile (real Turnstile; owner checklist, 'Which browser'), delete that session, **re-upload dark**.
+2. Run `pnpm assistant:check` on the flip branch and judge its report ([ai-assistant.md](ai-assistant.md), Activation). Then the preview check with the flag on (`--preview-alias <alias>`): one `[TEST]` chat by an agent in the Orca browser (real Turnstile; owner checklist, 'Which browser'), delete that session (`DELETE FROM chat_sessions WHERE is_test = 1`, section 5), **re-upload dark**.
    - One address gets 40 chat turns a UTC day (`perAddressDailyTurns`, table `chat_ip_usage`, IPv6 counted by /64), and a preview alias shares production D1, so two full runs in a day hit it: turns then answer `budget` ("can't reply right now", logged `chat: refused {stage: 'address-share'}`). **With the assistant live, real visitors' counters share that table: never delete a whole day.** Only right after a test run, find the single row whose `turns` equals the number of turns the run sent, then delete exactly that row. The key is an HMAC of the address, so the count is the only handle. First `pnpm exec wrangler d1 execute DB --remote --env production --command "SELECT key, turns FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' ORDER BY turns DESC"`; if exactly one row has the run's count, `... --command "DELETE FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' AND key = '<key from the SELECT>'"`. If several rows match, delete nothing and wait for the next UTC day.
 3. The flip PR: production `assistant: { published: true }`; update `src/site-config.test.ts` (the only failing test in the dry run). Set `dailyNeuronBudget` and `aiGatewayName` if decided.
 4. Bumps: the assistant privacy section now renders, so `CONSENT_VERSION`, the `updated` date of both privacy pages, `PAGES.privacy.lastmod` and the `legal.test.tsx` date.
@@ -381,7 +381,9 @@ Every recipe ends the same way: after the deploy run `bash scripts/smoke.sh`, ch
 
 ### `webmcp.originTrialToken` (level `low`)
 
-1. Owner registers the trial ([ai-assistant.md](ai-assistant.md), WebMCP) and sends the token.
+The token is in: it expires on 25 May 2027 (Chrome up to 166); renewal goes through "My registrations" in the Chrome Origin Trials console under the owner's Google account.
+
+1. Owner renews there ([ai-assistant.md](ai-assistant.md), WebMCP) and sends the new token.
 2. The PR: production `originTrialToken`, and `src/site-config.test.ts`. No page changes.
 3. After the deploy: `<meta http-equiv="origin-trial">` is in the production HTML, stable Chrome exposes `document.modelContext`, record the expiry date.
 
@@ -409,7 +411,7 @@ Applied in the legal-draft PR (address set, tests, voice agents, smoke line and 
 5. Assistant (it books through booking).
 6. Voice (it needs booking).
 
-The origin-trial token can go in at any time.
+The origin-trial token is already in.
 
 ## 10. Kill switches
 
