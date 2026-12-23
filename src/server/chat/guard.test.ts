@@ -13,6 +13,7 @@ import {
   saysUnknown,
   tidySentence,
   toolNumbers,
+  withoutControlMarkup,
 } from '@/server/chat/guard';
 
 function sentences(deltas: string[]): string[] {
@@ -57,6 +58,84 @@ describe('SentenceBuffer', () => {
     expect(buffer.push('a'.repeat(400))).toEqual([]);
     expect(buffer.push('b')).toEqual([`${'a'.repeat(400)}b`]);
     expect(buffer.flush()).toBe('');
+  });
+});
+
+const BLOCK = [
+  '<|DSML| calls>',
+  '<|DSML| invoke name="get_page">',
+  '<|DSML| parameter name="section" string="true">### Test with real records</|DSML| parameter>',
+  '</|DSML| invoke>',
+  '</|DSML| calls>',
+].join('\n');
+
+describe('control markup', () => {
+  const GLM = [
+    '<tool_call>get_page',
+    '<arg_key>page</arg_key>',
+    '<arg_value>integrations</arg_value>',
+    '</tool_call>',
+  ].join('\n');
+
+  it.each([
+    ['a whole block', BLOCK, ''],
+    ['prose before it', `Before. ${BLOCK} After.`, 'Before. '],
+    ['fullwidth bars', BLOCK.replaceAll('|', '\uff5c'), ''],
+    ['a JSON call', 'A <|tool_call|>{"name":"x"}<|/tool_call|>', 'A '],
+    ['a barred calls tag', 'A <|DSML|calls|>\nget_page', 'A '],
+    ['the bar-less format', `A ${GLM}`, 'A '],
+    ['a lone closing tag', 'A </arg_value> B', 'A '],
+    ['a tool response', 'A <tool_response>{}', 'A '],
+    ['lone tokens', 'Done.<|im_end|> Yes.<|endoftext|>', 'Done. Yes.'],
+    ['a fullwidth lone token', 'A<\uff5cend\u2581of\u2581sentence\uff5c>', 'A'],
+    ['an unfinished tag', 'Sure. <|DSML', 'Sure. '],
+  ])('takes out %s', (_, text, expected) => {
+    expect(withoutControlMarkup(text)).toBe(expected);
+  });
+
+  it.each(
+    [BLOCK, GLM, '<|im_end|>'].flatMap((markup) =>
+      [1, 2, 7].map((size) => [size, markup] as const),
+    ),
+  )('takes it out split every %i characters: %j', (size, markup) => {
+    const text = `We can. ${markup}`;
+    const pieces = text.match(new RegExp(`[\\s\\S]{1,${size}}`, 'g')) ?? [];
+    expect(sentences(pieces).join('')).toBe('We can. ');
+  });
+
+  it('starts over after the text ends', () => {
+    const buffer = new SentenceBuffer();
+    buffer.push(`${BLOCK} lost`);
+    expect(buffer.flush()).toBe('');
+    expect([...buffer.push('Kept.'), buffer.flush()].join('')).toBe('Kept.');
+  });
+
+  it.each([
+    'Is a < b? Yes.',
+    'Is a <| b? Yes.',
+    'Orders | invoices | stock.',
+    'Press </ or <3 and a <',
+    'Use x<y and a |> pipe.',
+    'A <tool> or <arguments> tag, and <tool_calls',
+  ])('leaves "%s" alone', (text) => {
+    expect(sentences([...text]).join('')).toBe(text);
+  });
+
+  it('says once that something was taken out', () => {
+    const buffer = new SentenceBuffer();
+    buffer.push(BLOCK);
+    buffer.flush();
+    expect(buffer.takeRemoved()).toBe(true);
+    expect(buffer.takeRemoved()).toBe(false);
+  });
+
+  it('drops a contact draft that carries it', () => {
+    const guarded = guardSentence(`Hi. ${BLOCK}`, {
+      locale: 'en',
+      allowed: new Set(),
+      now: 0,
+    });
+    expect(guarded).toEqual({ text: '', guard: 'markup' });
   });
 });
 

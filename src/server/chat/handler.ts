@@ -19,6 +19,7 @@ import type { BookingDeps } from '@/server/booking';
 import {
   domainsIn,
   guardSentence,
+  holdFallback,
   numbersIn,
   officialAmounts,
   replacesReply,
@@ -28,6 +29,7 @@ import {
   toolNumbers,
   UNKNOWN_FALLBACK,
   UNLISTED_TOOL,
+  withoutControlMarkup,
 } from '@/server/chat/guard';
 import {
   asksAvailability,
@@ -45,6 +47,7 @@ import {
 import { replyLanguage } from '@/server/chat/language';
 import { chatCallOptions } from '@/server/chat/model';
 import {
+  lastStepNote,
   systemPrompt,
   turnContext,
   VISITOR_BOUNDARY,
@@ -54,6 +57,7 @@ import { chatRequestSchema, splitTest } from '@/server/chat/schema';
 import {
   namesTime,
   type OfferedSlot,
+  slotBelow,
   slotsOf,
   toolSlots,
 } from '@/server/chat/slot-guard';
@@ -236,10 +240,11 @@ function answeredAndOpened(opening: ReadonlyMap<string, ClientTool['opens']>) {
     }>;
   }): boolean => {
     const last = steps.at(-1);
+    const text = withoutControlMarkup(last?.text ?? '');
     if (
       last === undefined ||
-      last.text.trim() === '' ||
-      onlyAnnounces(last.text) ||
+      text.trim() === '' ||
+      onlyAnnounces(text) ||
       last.toolCalls.length === 0
     ) {
       return false;
@@ -442,8 +447,11 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   // Repeats inside one step stay (the same time under two days of a list).
   const earlier = new Set<string>();
   let current: string[] = [];
+  // What the visitor has read since the last tool call.
+  let sinceCall = '';
   const say = (raw: string) => {
-    if (raw === '') return;
+    // No blank lines before the first words (what a removed block leaves).
+    if (raw === '' || (outcome.shown === '' && raw.trim() === '')) return;
     const joined =
       newStep && outcome.shown !== '' && !/\s$/.test(outcome.shown);
     const sentence = tidySentence(raw, joined ? '\n' : outcome.shown);
@@ -453,6 +461,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     const text = joined ? `\n\n${sentence.trimStart()}` : sentence;
     newStep = false;
     outcome.shown += text;
+    sinceCall += text;
     outcome.firstTextMs ??= Date.now() - started;
     turn.emit({ t: 'text', v: text });
   };
@@ -470,6 +479,16 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   let missed = false;
   let recovered: OfferedSlot[] | null = null;
   const chipSlots = () => recovered ?? slots.slice(pastSlots);
+  let markupDropped = false;
+  const dropMarkup = () => {
+    markupDropped = true;
+    outcome.guards += 1;
+    console.log('chat: guard', { session: turn.sessionId, kind: 'markup' });
+  };
+  const flush = () => {
+    speak(buffer.flush());
+    if (buffer.takeRemoved()) dropMarkup();
+  };
   const speak = (sentence: string) => {
     if (stopped || muted) return;
     const chips =
@@ -500,7 +519,8 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
     });
     if (sentence.trim() !== '') lastDropped = guarded.text.trim() === '';
     if (guarded.guard === 'refusal') refusalDropped = true;
-    if (guarded.guard !== null) {
+    if (guarded.guard === 'markup') dropMarkup();
+    else if (guarded.guard !== null) {
       outcome.guards += 1;
       console.log('chat: guard', {
         session: turn.sessionId,
@@ -604,8 +624,19 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       () => stopped,
       answeredAndOpened(openingTools(deps.site)),
     ],
-    prepareStep: ({ stepNumber }) => {
-      if (stepNumber >= MAX_STEPS - 1) return { toolChoice: 'none' };
+    prepareStep: ({ stepNumber, messages }) => {
+      // The tools are still sent, so the model is also told to answer now, or
+      // it writes its next call as text. A last message of this step only: the
+      // prompt, history and tool results stay cached, and it is never stored.
+      if (stepNumber >= MAX_STEPS - 1) {
+        return {
+          toolChoice: 'none',
+          messages: [
+            ...messages,
+            { role: 'user', content: lastStepNote(locale, language) },
+          ],
+        };
+      }
       if (stepNumber === 0 && forceAvailability) {
         return {
           toolChoice: { type: 'tool', toolName: 'check_availability' },
@@ -645,9 +676,10 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
         for (const sentence of buffer.push(part.text)) speak(sentence);
         break;
       case 'text-end':
-        speak(buffer.flush());
+        flush();
         break;
       case 'tool-call':
+        sinceCall = '';
         outcome.tools.push(part.toolName);
         turn.emit({ t: 'tool', name: part.toolName });
         break;
@@ -686,7 +718,7 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
         break;
     }
   }
-  if (!stopped) speak(buffer.flush());
+  if (!stopped) flush();
   if (pending.proposal !== null && !stopped) {
     turn.emit({ t: 'confirm_booking', proposal: pending.proposal });
     const chips = pointedAtChips ? turnSlots(chipSlots()) : null;
@@ -705,9 +737,25 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
   const related = stopped ? null : relatedPage(turn.message, locale, deps.site);
   if (related !== null && offered.size === 0) offer(related.page, related.href);
   if (!stopped) {
-    const fallback = UNKNOWN_FALLBACK[language];
-    if (refusalDropped && outcome.shown.trim() === '') {
-      say(booking ? fallback.booking : fallback.contact);
+    // Markup took the answer with it when nothing but an announcement was
+    // shown since the last look-up.
+    const unanswered = markupDropped
+      ? onlyAnnounces(sinceCall) && !saysUnknown(sinceCall)
+      : refusalDropped && outcome.shown.trim() === '';
+    if (unanswered) {
+      // Beside a card or chips "I don't have that" would contradict them: with
+      // nothing else said, point at what is shown.
+      const { readBack, proposal } = pending;
+      const chips = chipSlots().length > 0;
+      let line = '';
+      if (readBack === null && proposal === null && !drafted && !chips) {
+        line = UNKNOWN_FALLBACK[language][booking ? 'booking' : 'contact'];
+      } else if (outcome.shown.trim() === '') {
+        if (readBack !== null) line = holdFallback(language, '', true);
+        else if (chips && proposal === null) line = slotBelow(language, '');
+      }
+      newStep = true;
+      say(line);
     }
     const askPerson =
       tool !== null || topic === 'where' || saysUnknown(outcome.shown);
