@@ -40,6 +40,7 @@ describe('loadVoiceSdk', () => {
     expect(options).toMatchObject({
       conversationToken: 'conversation-token',
       connectionType: 'webrtc',
+      webRtc: { waitForAgent: false },
       dynamicVariables: { secret__zl_session: 'session-1' },
     });
     expect(Object.keys(options.dynamicVariables)).toEqual([

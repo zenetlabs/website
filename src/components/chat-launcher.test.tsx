@@ -173,11 +173,11 @@ describe('ChatLauncher when the panel fails to load', () => {
   });
 });
 
-describe('PanelBoundary', () => {
-  function Broken(): never {
-    throw new Error('Failed to fetch dynamically imported module');
-  }
+function Broken(): never {
+  throw new Error('Failed to fetch dynamically imported module');
+}
 
+describe('PanelBoundary', () => {
   it('shows the fallback instead of an empty page when the panel cannot load', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     render(

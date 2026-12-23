@@ -2,12 +2,7 @@ import type { BookPageContent } from '@/content/types';
 import type { BookingOutcome } from '@/lib/booking-client';
 
 export type BookingFailureKind =
-  | 'taken'
-  | 'limit'
-  | 'disposable'
-  | 'error'
-  | 'rate'
-  | 'captcha';
+  'taken' | 'limit' | 'disposable' | 'error' | 'rate' | 'captcha';
 
 // What the chat card and the WebMCP dialog tell the visitor; the booking page keeps its finer table.
 export function failureOf(

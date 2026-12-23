@@ -22,11 +22,7 @@ export type BookingRequest = {
 export type BookingFailure = 'unavailable' | 'captcha' | 'rate' | 'invalid';
 
 export type BookingRejection =
-  | 'invalid_slot'
-  | 'slot_taken'
-  | 'day_full'
-  | 'limit'
-  | 'email_not_accepted';
+  'invalid_slot' | 'slot_taken' | 'day_full' | 'limit' | 'email_not_accepted';
 
 // pending: the slot is held and the confirm link is on its way. resent says
 // whether this submit sent a new email (false inside the cooldown).
@@ -44,8 +40,7 @@ export type BookingOutcome =
 export type PageSlot = { start: number; end: number };
 
 export type PageAvailability =
-  | { status: 'ok'; slots: PageSlot[] }
-  | { status: 'unavailable' };
+  { status: 'ok'; slots: PageSlot[] } | { status: 'unavailable' };
 
 const UNAVAILABLE: BookingOutcome = { kind: 'failed', error: 'unavailable' };
 const REJECTIONS = [

@@ -2394,10 +2394,10 @@
     }
 
     .sb-node:is(
-        [data-tile="woocommerce"],
-        [data-tile="prestashop"],
-        [data-tile="hubspot"]
-      ) {
+      [data-tile="woocommerce"],
+      [data-tile="prestashop"],
+      [data-tile="hubspot"]
+    ) {
       --rest-o: 0;
       --rest-s: 0.5;
       --rest-x: var(--x);
@@ -3478,8 +3478,11 @@ html:has([data-voice-panel][open]) [data-chat-launcher] {
    (the tool, its confirm view or why there are no times; the waiting card keeps
    it) */
 html:has(
-  main [data-door-panel][data-open] [data-booking]:not([data-booking="waiting"])
-) [data-chat-launcher] {
+    main
+      [data-door-panel][data-open]
+      [data-booking]:not([data-booking="waiting"])
+  )
+  [data-chat-launcher] {
   display: none;
 }
 

@@ -9,8 +9,7 @@ import {
 } from '@/lib/chat-events';
 
 type ChatResponse =
-  | { ok: true; events: AsyncGenerator<ChatEvent, void, void> }
-  | ChatFailure;
+  { ok: true; events: AsyncGenerator<ChatEvent, void, void> } | ChatFailure;
 
 const UNAVAILABLE: ChatFailure = { ok: false, error: 'unavailable' };
 const NEWLINE = /\r?\n/;

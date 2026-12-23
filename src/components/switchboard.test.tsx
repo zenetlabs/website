@@ -10,31 +10,39 @@ async function freshModule() {
   return import('@/components/switchboard');
 }
 
-async function view(copy: StageCopy = enHome.hero.stage) {
-  const { Switchboard, useSwitchboard } = await freshModule();
-  function Harness() {
-    const { intro, stop, press, click, stageRef, toggle } = useSwitchboard();
-    return (
-      <section
-        onPointerDownCapture={press}
-        onPointerUpCapture={press}
-        onClickCapture={click}
-        onKeyDownCapture={stop}
-        onFocusCapture={stop}
+function Harness({
+  board,
+  copy,
+}: {
+  board: Awaited<ReturnType<typeof freshModule>>;
+  copy: StageCopy;
+}) {
+  const { Switchboard, useSwitchboard } = board;
+  const { intro, stop, press, click, stageRef, toggle } = useSwitchboard();
+  return (
+    <section
+      onPointerDownCapture={press}
+      onPointerUpCapture={press}
+      onClickCapture={click}
+      onKeyDownCapture={stop}
+      onFocusCapture={stop}
+    >
+      <a href="/book">Book a call</a>
+      <Switchboard
+        copy={copy}
+        intro={intro}
+        stageRef={stageRef}
+        toggle={toggle}
       >
-        <a href="/book">Book a call</a>
-        <Switchboard
-          copy={copy}
-          intro={intro}
-          stageRef={stageRef}
-          toggle={toggle}
-        >
-          <section data-desk>desk</section>
-        </Switchboard>
-      </section>
-    );
-  }
-  return { Harness, ...render(<Harness />) };
+        <section data-desk>desk</section>
+      </Switchboard>
+    </section>
+  );
+}
+
+async function view(copy: StageCopy = enHome.hero.stage) {
+  const harness = <Harness board={await freshModule()} copy={copy} />;
+  return { harness, ...render(harness) };
 }
 
 function stage(container: HTMLElement) {
@@ -69,10 +77,10 @@ describe('Switchboard', () => {
   });
 
   it('plays once per page load: a later mount starts done', async () => {
-    const { Harness, container, unmount } = await view();
+    const { harness, container, unmount } = await view();
     expect(stage(container)).toHaveAttribute('data-intro', 'play');
     unmount();
-    const again = render(<Harness />);
+    const again = render(harness);
     expect(stage(again.container)).toHaveAttribute('data-intro', 'done');
   });
 
