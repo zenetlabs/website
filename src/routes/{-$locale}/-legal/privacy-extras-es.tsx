@@ -235,3 +235,15 @@ export function VoiceRetention() {
     </li>
   );
 }
+
+// Also the assistant knows: how long an enquiry, and a chat kept with it, lasts.
+export function EnquiryRetention() {
+  return (
+    <li>
+      Consultas y reservas, con sus datos de origen, el registro de tu
+      consentimiento y el registro de los correos que enviamos: las borramos
+      automáticamente de la base de datos del sitio 24 meses después de
+      recibirlas.
+    </li>
+  );
+}

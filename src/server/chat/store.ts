@@ -1,8 +1,9 @@
 import type { ModelMessage } from 'ai';
 import { z } from 'zod';
+import { BOOKING_RULES } from '@/content/booking-rules';
 import { CHAT_LIMITS } from '@/lib/assistant-limits';
 import { locales } from '@/lib/i18n';
-import { DAY_MS, HOUR_MS, utcDay } from '@/lib/time';
+import { DAY_MS, HOUR_MS, MINUTE_MS, utcDay } from '@/lib/time';
 import { countAddressUse, purgeAddressUsage } from '@/server/address-usage';
 import type { TurnUsage } from '@/server/chat/usage';
 import { errorName } from '@/server/responses';
@@ -58,6 +59,7 @@ const sessionRowSchema = z.object({
   user_messages: z.number(),
   held_at: z.number().nullable(),
   read_back: z.string().nullable(),
+  pending: z.union([z.literal(0), z.literal(1)]),
 });
 
 type ClaimedSession = {
@@ -66,8 +68,13 @@ type ClaimedSession = {
   userMessages: number;
   // A time was held from this conversation (by its hold button).
   held: boolean;
+  // That hold still waits for the visitor's Confirm: it has not lapsed and no
+  // booking was confirmed from it.
+  pending: boolean;
   // The address in the live read-back: the visitor's own.
   readBackEmail: string | null;
+  // Its hold button still works.
+  readBackLive: boolean;
 };
 
 type Claim =
@@ -84,7 +91,11 @@ export async function claimTurn(
     .prepare(
       `UPDATE chat_sessions SET user_messages = user_messages + 1, last_at = ?2
        WHERE id = ?1 AND user_messages < ?3 AND last_at > ?4 AND created_at > ?5
-       RETURNING locale, is_test, user_messages, held_at, read_back`,
+       RETURNING locale, is_test, user_messages, held_at, read_back,
+         (COALESCE(held_at > ?2 - ?6, 0) AND EXISTS (
+           SELECT 1 FROM bookings
+           WHERE status = 'held' AND confirmed_at IS NULL
+             AND json_extract(request, '$.chatSessionId') = ?1)) AS pending`,
     )
     .bind(
       id,
@@ -92,10 +103,12 @@ export async function claimTurn(
       CHAT_LIMITS.messages,
       now - CHAT_LIMITS.idleMs,
       now - CHAT_LIMITS.absoluteMs,
+      BOOKING_RULES.confirmMinutes * MINUTE_MS,
     )
     .first();
   if (claimed !== null) {
     const row = sessionRowSchema.parse(claimed);
+    const readBack = readBackOf(row.read_back);
     return {
       status: 'ok',
       session: {
@@ -103,7 +116,10 @@ export async function claimTurn(
         isTest: row.is_test === 1,
         userMessages: row.user_messages,
         held: row.held_at !== null,
-        readBackEmail: readBackOf(row.read_back)?.email ?? null,
+        pending: row.pending === 1,
+        readBackEmail: readBack?.email ?? null,
+        readBackLive:
+          readBack?.state === 'shown' || readBack?.state === 'claimed',
       },
     };
   }

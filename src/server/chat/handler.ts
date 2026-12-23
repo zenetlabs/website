@@ -146,8 +146,12 @@ type Turn = {
   hostname: string;
   // A time was held from this conversation: no second hold, and a reply may say so.
   held: boolean;
+  // That hold still waits for the visitor's Confirm in the email.
+  holdPending: boolean;
   // The address in the session's live read-back, the visitor's own.
   readBackEmail: string | null;
+  // Its button still works.
+  readBackLive: boolean;
   // Which model answered each request, in order (the fallback's included).
   servedBy: readonly ChatModelId[];
   emit: (event: ChatEvent) => void;
@@ -478,6 +482,8 @@ async function modelTurn(turn: Turn, outcome: Outcome): Promise<void> {
       allowedDomains,
       // Only the hold button holds a time; until it has, no reply says so.
       ...(booking ? { held: turn.held } : {}),
+      readBack: turn.readBackLive || pending.readBack !== null,
+      pending: turn.holdPending,
     });
     if (guarded.guard === 'refusal') refusalDropped = true;
     if (guarded.guard !== null) {
@@ -902,7 +908,12 @@ export async function handleChatPost(
   }
 
   let used: number;
-  let session: { held: boolean; readBackEmail: string | null };
+  let session: {
+    held: boolean;
+    readBackEmail: string | null;
+    readBackLive: boolean;
+    pending: boolean;
+  };
   if (input.turnstileToken !== undefined) {
     const failure = await verifyHuman({
       token: input.turnstileToken,
@@ -935,7 +946,12 @@ export async function handleChatPost(
       return reject('unavailable');
     }
     used = 1;
-    session = { held: false, readBackEmail: null };
+    session = {
+      held: false,
+      pending: false,
+      readBackEmail: null,
+      readBackLive: false,
+    };
   } else {
     try {
       const claim = await claimTurn(deps.db, sessionId, now);
@@ -979,7 +995,9 @@ export async function handleChatPost(
     reserved,
     hostname,
     held: session.held,
+    holdPending: session.pending,
     readBackEmail: session.readBackEmail,
+    readBackLive: session.readBackLive,
     servedBy,
   });
 }

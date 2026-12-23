@@ -6,6 +6,7 @@ import { chatCopy as es } from '../src/content/es/chat';
 import { services as esServices } from '../src/content/es/services';
 import { isRecord } from '../src/lib/is-record';
 import { formatPrice } from '../src/lib/money';
+import { LAUNCHER, openChat } from './chat-helpers';
 import {
   confirmByLink,
   confirmLinkFor,
@@ -41,23 +42,7 @@ test.beforeEach(async ({ page }) => {
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const COPY = { en, es } as const;
-const LAUNCHER = {
-  en: 'Open the AI assistant',
-  es: 'Abrir el asistente de IA',
-} as const;
 const CHAT_CHUNK = /\/assets\/chat(?:-panel)?-(?!session)[\w-]+\.js/;
-
-async function openChat(page: Page, locale: 'en' | 'es', path?: string) {
-  await gotoHydrated(page, path ?? (locale === 'en' ? '/' : '/es'));
-  // Below lg the launcher gives way while the home hero's desk is in view
-  if (await page.locator('#problems').count()) {
-    await page.locator('#problems').scrollIntoViewIfNeeded();
-  }
-  await page.getByRole('button', { name: LAUNCHER[locale] }).click();
-  const dialog = page.getByRole('dialog', { name: COPY[locale].title });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 async function say(page: Page, locale: 'en' | 'es', text: string) {
   const panel = page.locator('dialog[data-chat-panel]');

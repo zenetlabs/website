@@ -2158,6 +2158,36 @@ describe('booking in the conversation', () => {
     expect(logs).toContainEqual(['chat: guard', { session: id, kind: 'held' }]);
   });
 
+  it('calls a held time booked in no reply until it is confirmed', async () => {
+    const { id } = await toReadBack();
+    await DB.batch([
+      DB.prepare('UPDATE chat_sessions SET held_at = ?1 WHERE id = ?2').bind(
+        NOW,
+        id,
+      ),
+      DB.prepare(
+        `INSERT INTO bookings (id, created_at, slot_start, slot_end, day, status,
+           email, channel, request)
+         VALUES ('pending-1', ?1, ?1, ?1, '2027-01-05', 'held',
+           'ada@example.com', 'chat', ?2)`,
+      ).bind(NOW, JSON.stringify({ chatSessionId: id })),
+    ]);
+    model = scripted(say('Your call is booked for Tuesday.'));
+    const held = textOf(await events(await later(id, 'great, thanks')));
+    expect(held).not.toContain('Your call is booked for Tuesday');
+    expect(held).toContain('booked once you press Confirm');
+    await DB.prepare(
+      "UPDATE bookings SET confirmed_at = ?1 WHERE id = 'pending-1'",
+    )
+      .bind(NOW)
+      .run();
+    model = scripted(say('Your call is booked for Tuesday.'));
+    expect(textOf(await events(await later(id, 'so is it booked?')))).toContain(
+      'Your call is booked for Tuesday',
+    );
+    await DB.prepare("DELETE FROM bookings WHERE id = 'pending-1'").run();
+  });
+
   it("names the visitor's own domain and a webmail one in a typo hint", async () => {
     const { id } = await start('What times are free next week?');
     model = scripted(

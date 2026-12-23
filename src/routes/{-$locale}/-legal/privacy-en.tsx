@@ -16,6 +16,7 @@ import {
   AssistantTransfer,
   CalculatorUse,
   CloudflareProcessor,
+  EnquiryRetention,
   VoiceBasis,
   VoiceProcessor,
   VoiceRetention,
@@ -342,11 +343,7 @@ function Retention() {
   return (
     <LegalSection section={SECTIONS.retention}>
       <ul>
-        <li>
-          Enquiries and bookings, with their source data, the record of the
-          policy you read and the record of the emails we sent: we delete them
-          from the site database automatically 24 months after we receive them.
-        </li>
+        <EnquiryRetention />
         <li>
           Booking requests that are never confirmed: the name, company and topic
           are deleted when the request expires, 30 minutes after it is made, and

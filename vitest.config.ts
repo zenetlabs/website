@@ -36,7 +36,7 @@ export default defineConfig(async () => ({
           globals: true,
           css: false,
           setupFiles: ['./test/vitest-setup.ts'],
-          include: ['src/**/*.test.{ts,tsx}'],
+          include: ['src/**/*.test.{ts,tsx}', 'e2e/assistant-check/*.test.ts'],
           exclude: ['**/node_modules/**', 'src/**/*.worker.test.ts'],
         },
       },

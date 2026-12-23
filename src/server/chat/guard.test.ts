@@ -215,7 +215,10 @@ describe('guardSentence', () => {
       'The time is held and the link is in your inbox. ',
       'Monday 30 November at 5:00 pm is held for you. ',
     ]) {
-      expect(guardSentence(claim, { ...EN, held: false }), claim).toEqual({
+      expect(
+        guardSentence(claim, { ...EN, held: false, readBack: true }),
+        claim,
+      ).toEqual({
         text: 'Nothing is held yet: if the details are right, press "Yes, hold this time" under them. ',
         guard: 'held',
       });
@@ -257,6 +260,174 @@ describe('guardSentence', () => {
       guardSentence('The time is held and the link is in your inbox. ', EN)
         .guard,
     ).toBeNull();
+  });
+
+  it('reads "press it and the time is held" as what the button will do', () => {
+    for (const fine of [
+      'If it\'s right as written, just press "Yes, hold this time" and the time is held for you. ',
+      'Press "Yes, hold this time" under it and the time is held for you. ',
+      'If everything looks right, press it and the time is held for you. ',
+      'So please press it, and the time is held. ',
+      'Once you press the button your time is held. ',
+    ]) {
+      expect(
+        guardSentence(fine, { ...EN, held: false }).guard,
+        fine,
+      ).toBeNull();
+    }
+    for (const fine of [
+      'El botón «Sí, reserva esta hora»: púlsalo si está todo correcto y la hora queda guardada. ',
+      'Cuando pulses el botón, la hora queda guardada. ',
+    ]) {
+      expect(
+        guardSentence(fine, { ...ES, held: false }).guard,
+        fine,
+      ).toBeNull();
+    }
+    expect(
+      guardSentence('I have held it, so press the button. ', {
+        ...EN,
+        held: false,
+      }).guard,
+    ).toBe('held');
+  });
+
+  it('mentions no button without a read-back, and never says it twice', () => {
+    const claim = 'Your call is booked for Tuesday. ';
+    const off = { ...EN, held: false };
+    expect(guardSentence(claim, off).text).toBe('Nothing is held yet. ');
+    expect(guardSentence(claim, { ...ES, held: false }).text).toBe(
+      'Todavía no hay nada guardado. ',
+    );
+    for (const previous of [
+      'The details are below with the "Yes, hold this time" button. ',
+      'Nothing is held until you do. Nothing is held yet. ',
+    ]) {
+      expect(
+        guardSentence(claim, { ...off, readBack: true, previous }),
+        previous,
+      ).toEqual({ text: '', guard: 'held' });
+    }
+    expect(
+      guardSentence(claim, {
+        ...ES,
+        held: false,
+        readBack: true,
+        previous: 'Debajo tienes el botón «Sí, reserva esta hora». ',
+      }).text,
+    ).toBe('');
+  });
+
+  it('never takes "I have held it" for what the button will do', () => {
+    for (const claim of [
+      "Press the button below, I've already held the time for you. ",
+      "If the details look right, press the button; I've held it for you. ",
+    ]) {
+      expect(guardSentence(claim, { ...EN, held: false }).guard, claim).toBe(
+        'held',
+      );
+    }
+    expect(
+      guardSentence('Pulsa el botón si quieres, ya te la he reservado. ', {
+        ...ES,
+        held: false,
+      }).guard,
+    ).toBe('held');
+  });
+
+  it('reads nothing as booked that does not name the call', () => {
+    for (const fine of [
+      'The diagnostic is scheduled over two weeks. ',
+      'Syncs are scheduled every hour. ',
+      "I've confirmed that we work with Holded. ",
+      "It's set to sync orders every night. ",
+      'Your email is confirmed. ',
+      'The final price is confirmed by the diagnostic. ',
+    ]) {
+      expect(
+        guardSentence(fine, { ...EN, held: true, pending: true }).guard,
+        fine,
+      ).toBeNull();
+    }
+    for (const fine of [
+      'El diagnóstico está confirmado como precio fijo. ',
+      '¿Estás listo para empezar el proyecto? ',
+    ]) {
+      expect(
+        guardSentence(fine, { ...ES, held: true, pending: true }).guard,
+        fine,
+      ).toBeNull();
+    }
+  });
+
+  it('leaves the reply alone once the hold is confirmed or has lapsed', () => {
+    for (const pending of [false, undefined]) {
+      expect(
+        guardSentence('Your call is booked. ', {
+          ...EN,
+          held: true,
+          ...(pending === undefined ? {} : { pending }),
+        }).guard,
+      ).toBeNull();
+    }
+  });
+
+  it('never calls a held time booked (en)', () => {
+    const held = { ...EN, held: true, pending: true };
+    for (const claim of [
+      "You're all set for Tuesday 29 December at 5:00 pm, so nothing more is needed there. ",
+      'Your call is booked. ',
+      "That's all set. ",
+      "I've booked your call. ",
+      'Perfect, all set for Tuesday at 5 pm. ',
+      'Great — all set. ',
+      'Just to confirm, your call is booked for Tuesday at 5 pm. ',
+      'Tuesday at 5:00 pm is confirmed. ',
+    ]) {
+      expect(guardSentence(claim, held), claim).toEqual({
+        text: 'Your time is held and we emailed you a link. The call is booked once you press Confirm in that email within 30 minutes. ',
+        guard: 'held',
+      });
+    }
+    for (const fine of [
+      'The call is booked once you press Confirm in that email. ',
+      'Press Confirm in the email and your call is booked. ',
+      "Confirm it from the email, and you're all set. ",
+      "After you confirm, you're all set. ",
+      'Your call is not booked yet. ',
+      'Your time is held. ',
+      'Thursday is all booked up. ',
+      'The integration is set up in Holded. ',
+    ]) {
+      expect(guardSentence(fine, held).guard, fine).toBeNull();
+    }
+  });
+
+  it('never calls a held time booked (es), and says the notice once', () => {
+    const held = { ...ES, held: true, pending: true };
+    const notice =
+      'Tu hora está guardada y te hemos enviado un enlace por correo. La llamada queda reservada cuando pulses Confirmar en ese correo, en los próximos 30 minutos. ';
+    for (const claim of [
+      'Ya está todo listo para el martes. ',
+      'Tu llamada está reservada. ',
+      'Tienes la llamada confirmada. ',
+      'Listo, Ada: nos vemos en la llamada del martes. ',
+    ]) {
+      expect(guardSentence(claim, held), claim).toEqual({
+        text: notice,
+        guard: 'held',
+      });
+      expect(guardSentence(claim, { ...held, previous: notice }).text).toBe('');
+    }
+    for (const fine of [
+      'La llamada queda confirmada cuando pulses Confirmar en ese enlace. ',
+      'Confirma desde el correo y queda reservada. ',
+      'En cuanto confirmes, queda reservada. ',
+      'La llamada no está reservada todavía. ',
+      'La hora del martes ya está guardada. ',
+    ]) {
+      expect(guardSentence(fine, held).guard, fine).toBeNull();
+    }
   });
 
   it("keeps the visitor's own domains and webmail ones only when told, and strips the rest", () => {

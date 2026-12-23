@@ -4,11 +4,24 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { expandPreloads } from './scripts/expand-preloads.ts';
-import { serverConfig, siteConfig } from './site.config.ts';
+import {
+  ASSISTANT_CHECK_STATE,
+  assistantCheckServerConfig,
+  serverConfig,
+  siteConfig,
+} from './site.config.ts';
 
-const server = serverConfig(process.env.CLOUDFLARE_ENV, {
-  chatModel: process.env.CHAT_MODEL,
-});
+const assistantCheck = process.env.ASSISTANT_CHECK === '1';
+if (assistantCheck && process.env.CLOUDFLARE_ENV) {
+  throw new Error(
+    'ASSISTANT_CHECK builds are local only: unset CLOUDFLARE_ENV',
+  );
+}
+
+const chatModel = process.env.CHAT_MODEL;
+const server = assistantCheck
+  ? assistantCheckServerConfig({ chatModel })
+  : serverConfig(process.env.CLOUDFLARE_ENV, { chatModel });
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
@@ -36,7 +49,16 @@ export default defineConfig({
   build: { modulePreload: false },
   plugins: [
     tailwindcss(),
-    cloudflare({ viteEnvironment: { name: 'ssr' } }),
+    cloudflare({
+      viteEnvironment: { name: 'ssr' },
+      // Workers AI has no local simulator, so only the check gets the binding.
+      ...(assistantCheck
+        ? {
+            config: { ai: { binding: 'AI', remote: true } },
+            persistState: { path: ASSISTANT_CHECK_STATE },
+          }
+        : {}),
+    }),
     tanstackStart({ router: { routeFileIgnorePattern: '\\.test\\.' } }),
     react(),
     expandPreloads(),

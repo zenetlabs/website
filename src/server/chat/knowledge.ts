@@ -1,3 +1,7 @@
+import { createElement, type FunctionComponent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { consent as consentEn } from '@/content/en/consent';
+import { consent as consentEs } from '@/content/es/consent';
 import { verifactuDates } from '@/content/es/verifactu';
 import {
   loadContactContent,
@@ -12,6 +16,7 @@ import {
 import type { Rich, ServicesHubContent } from '@/content/types';
 import { CONTENT, legalEntity } from '@/lib/content';
 import type { Locale } from '@/lib/i18n';
+import { decodeEntities } from '@/lib/markdown';
 import { isMeasured, metricText } from '@/lib/metrics';
 import { formatPriceSummary } from '@/lib/money';
 import { NAVIGATE_SECTIONS } from '@/lib/navigate';
@@ -26,6 +31,8 @@ import {
 } from '@/lib/page-registry';
 import { PUBLIC_EMAIL } from '@/lib/site';
 import { titleText } from '@/lib/title-text';
+import * as privacyEn from '@/routes/{-$locale}/-legal/privacy-extras-en';
+import * as privacyEs from '@/routes/{-$locale}/-legal/privacy-extras-es';
 import { LADDER } from '@/server/chat/guard';
 
 type Labels = {
@@ -38,6 +45,8 @@ type Labels = {
   verifactu: string;
   faq: string;
   navigate: string;
+  privacy: string;
+  legalPages: string;
   question: string;
   answer: string;
   price: string;
@@ -60,6 +69,9 @@ const LABELS: Record<Locale, Labels> = {
     verifactu: 'VERIFACTU',
     faq: 'FAQ',
     navigate: 'PAGES YOU CAN OPEN WITH NAVIGATE',
+    privacy: 'PRIVACY AND COOKIES OF THIS WEBSITE',
+    legalPages:
+      'For more detail, read the privacy or cookies page with get_page.',
     question: 'Q',
     answer: 'A',
     price: 'Price',
@@ -83,6 +95,9 @@ const LABELS: Record<Locale, Labels> = {
     verifactu: 'VERIFACTU',
     faq: 'PREGUNTAS FRECUENTES',
     navigate: 'PÁGINAS QUE PUEDES ABRIR CON NAVIGATE',
+    privacy: 'PRIVACIDAD Y COOKIES DE ESTA WEB',
+    legalPages:
+      'Para más detalle, lee la página de privacidad o de cookies con get_page.',
     question: 'P',
     answer: 'R',
     price: 'Precio',
@@ -97,6 +112,40 @@ const LABELS: Record<Locale, Labels> = {
     operator: (name, country) => `Opera ${name}, ${country}.`,
   },
 };
+
+// What the privacy page itself says, rendered from its own components, and the
+// cookie banner while analytics ship. Each channel gets its own retention.
+const PRIVACY = {
+  en: { page: privacyEn, consent: consentEn },
+  es: { page: privacyEs, consent: consentEs },
+} as const;
+
+export type KnowledgeChannel = 'chat' | 'voice';
+
+function textOf(component: FunctionComponent): string {
+  const html = renderToStaticMarkup(createElement(component));
+  return decodeEntities(html.replace(/<[^>]+>/g, '')).trim();
+}
+
+function privacyLines(locale: Locale, channel: KnowledgeChannel): string[] {
+  const { page, consent } = PRIVACY[locale];
+  const { dialog } = consent;
+  const retention =
+    channel === 'chat'
+      ? [page.AssistantRetention]
+      : [page.VoiceRetention, page.VoiceTransfer];
+  const cookies = [
+    consent.text,
+    `${dialog.necessary}: ${dialog.necessaryText}`,
+    `${dialog.analytics}: ${dialog.analyticsText}`,
+    `${dialog.attribution}: ${dialog.attributionText}`,
+  ];
+  return [
+    ...[...retention, page.EnquiryRetention].map(textOf).filter(Boolean),
+    ...(__GA4_ID__ === null ? [] : cookies),
+    LABELS[locale].legalPages,
+  ];
+}
 
 function pageTitle(hub: ServicesHubContent, id: PageId): string {
   if (isServicePage(id)) return hub.cards[id].name;
@@ -173,6 +222,7 @@ async function verifactuLines(locale: Locale, site: SiteFlags) {
 export async function buildKnowledge(
   locale: Locale,
   site: SiteFlags,
+  channel: KnowledgeChannel,
 ): Promise<string> {
   const labels = LABELS[locale];
   const [{ home, faq }, { page, services, hub }, includes, contact] =
@@ -264,6 +314,7 @@ export async function buildKnowledge(
     pages,
     ...(verifactu.length > 0 ? [section(labels.verifactu, verifactu)] : []),
     faqs,
+    section(labels.privacy, privacyLines(locale, channel)),
     targets,
   ].join('\n\n');
 }

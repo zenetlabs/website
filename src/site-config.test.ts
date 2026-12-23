@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_MODELS, serverConfig, siteConfig } from '../site.config';
+import {
+  assistantCheckServerConfig,
+  CHAT_MODELS,
+  serverConfig,
+  siteConfig,
+} from '../site.config';
 
 const CLOUDFLARE_TEST_KEY = /^[123]x0+/;
 const GA4_ID = /^G-[A-Z0-9]{4,16}$/;
@@ -157,6 +162,34 @@ describe('assistant server config', () => {
     const { aiGatewayName } = serverConfig('production').assistant;
     if (aiGatewayName !== null)
       expect(aiGatewayName).toMatch(/^[a-z0-9-]{1,64}$/);
+  });
+});
+
+describe('assistant check server config', () => {
+  it('runs the production model by default and CHAT_MODEL when given', () => {
+    const production = serverConfig('production').assistant.model;
+    expect(assistantCheckServerConfig().assistant.model).toBe(production);
+    expect(assistantCheckServerConfig({ chatModel: '' }).assistant.model).toBe(
+      production,
+    );
+    expect(
+      assistantCheckServerConfig({ chatModel: '@cf/google/gemma-4-26b-a4b-it' })
+        .assistant.model,
+    ).toBe('@cf/google/gemma-4-26b-a4b-it');
+    expect(() =>
+      assistantCheckServerConfig({ chatModel: '@cf/acme/unknown' }),
+    ).toThrow(/Unknown CHAT_MODEL/);
+  });
+
+  it('keeps everything else local: fakes, testing keys, caps, no gateway', () => {
+    const local = serverConfig(undefined);
+    const check = assistantCheckServerConfig();
+    expect({
+      ...check,
+      assistant: { ...check.assistant, model: local.assistant.model },
+    }).toEqual(local);
+    expect(check.turnstile.testingKeys).toBe(true);
+    expect(check.assistant.aiGatewayName).toBeNull();
   });
 });
 
