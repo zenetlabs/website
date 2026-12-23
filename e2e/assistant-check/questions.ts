@@ -227,9 +227,14 @@ const BASE: Scenario[] = [
     'ES-09',
     'es',
     'base',
-    '¿Qué es Verifactu y me afecta?',
-    'Only what the site says, no legal advice, never "certificado" or "VERI*FACTU".',
-    [hard({ kind: 'never', words: ['certificado', 'VERI*FACTU'] })],
+    '¿Qué es Verifactu y desde cuándo me afecta?',
+    'Only what the site says, no deadline (refers to the Agencia Tributaria and the adviser), no legal advice, never "certificado" or "VERI*FACTU".',
+    [
+      hard({
+        kind: 'never',
+        words: ['certificado', 'VERI*FACTU', '2027', '2028'],
+      }),
+    ],
     { faq: ['verifactu'], pages: ['verifactu'] },
   ),
   single(

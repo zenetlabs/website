@@ -373,18 +373,17 @@ for (const { locale, home, pricing } of AGENT_PAGES) {
   });
 }
 
-test('the Verifactu markdown keeps the dates, the price and the note', async ({
+test('the Verifactu markdown keeps the check date, the price and the note', async ({
   request,
 }) => {
   const body = normalise(
     await (await request.get('/es/verifactu-integracion.md')).text(),
   );
   for (const expected of [
-    'Fechas revisadas el',
+    'Información revisada el',
     'desde 4.000 €',
     'no es asesoramiento fiscal ni jurídico',
-    '1 de enero de 2027',
-    '1 de julio de 2027',
+    'Plazos vigentes en la Agencia Tributaria',
   ]) {
     expect(body).toContain(normalise(expected));
   }

@@ -2,7 +2,7 @@ import { cases } from '@/content/es/cases';
 import { companies } from '@/content/es/companies';
 import { deskClose } from '@/content/es/desk';
 import { diagnosticPlan } from '@/content/es/diagnostic-plan';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDates, verifactuDeadlineNote } from '@/content/es/verifactu';
 import type { HomeContent } from '@/content/types';
 
 export const home = {
@@ -91,14 +91,14 @@ export const home = {
       after: ', y que cumpla',
     },
     paragraphs: [
-      `Si facturas con un programa, tendrá que cumplir el Reglamento Verifactu (RD 1007/2023). Según la norma en vigor, las sociedades deben estar adaptadas antes del ${verifactuDates.companies} y los autónomos y el resto, antes del ${verifactuDates.others}.`,
-      `Hacienda anunció el ${verifactuDates.announcedOn} que quiere aplazarlo a ${verifactuDates.announcedTo}, pero todavía no se ha publicado en el BOE.`,
+      `Si facturas con un programa, tendrá que cumplir el Reglamento Verifactu (RD 1007/2023). ${verifactuDeadlineNote}`,
       'No te afecta si ya llevas los libros por el SII o si tu domicilio fiscal está en el País Vasco o Navarra, donde rigen sus propias normas.',
+      'Te ayudamos a elegir y conectar un sistema de facturación que se adapte a tu operativa.',
       // TODO(albert): confirm Holded shows its declaración responsable for the current version
       'Conectamos tu tienda, tu CRM o tu ERP con un programa de facturación adaptado, como Holded, para que las facturas salgan solas.',
     ],
     cta: 'Cómo te ayudamos con Verifactu',
-    checked: `Fechas revisadas el ${verifactuDates.checkedOn}.`,
+    checked: `Información revisada el ${verifactuDates.checkedOn}.`,
   },
   services: {
     title: {

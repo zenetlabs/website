@@ -267,7 +267,7 @@ attempt "service page carries the Service JSON-LD" body_contains "${SITE}/servic
 attempt "service page carries the FAQ JSON-LD" body_contains "${SITE}/services/ai-automation" '"@type":"FAQPage"'
 attempt "case page carries the Article JSON-LD" body_contains "${SITE}/case-studies/viatsy" '"@type":"Article"'
 attempt "pair page carries the Service JSON-LD" body_contains "${SITE}/es/servicios/integraciones/holded-prestashop" '"@type":"Service"'
-attempt "Verifactu page shows when the dates were checked" body_contains "${SITE}/es/verifactu-integracion" 'Fechas revisadas el'
+attempt "Verifactu page shows when its information was checked" body_contains "${SITE}/es/verifactu-integracion" 'Información revisada el'
 attempt "es service page states the tax" body_contains "${SITE}/es/servicios/agentes-de-ia" 'IVA no incluido'
 attempt "es pricing states the tax" body_contains "${SITE}/es/precios" 'no incluyen el IVA'
 attempt "robots disallows server functions" body_contains "${SITE}/robots.txt" 'Disallow: /_serverFn/'

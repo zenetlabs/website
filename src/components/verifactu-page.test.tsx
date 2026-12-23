@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { VerifactuPage } from '@/components/verifactu-page';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDates, verifactuDeadlineNote } from '@/content/es/verifactu';
 import { formatMoney } from '@/lib/money';
 import { DESK_CLOSE, INCLUDES } from '../../test/inner-content';
 import { HUB_ES, SPANISH } from '../../test/landing';
@@ -41,12 +41,11 @@ describe('VerifactuPage', () => {
     ).toBeNull();
   });
 
-  it('opens the dates with the intro, which holds the dates in force, and sets the ticket and includes', () => {
+  it('opens the deadlines with the intro, which holds the note, and sets the ticket and includes', () => {
     const { container } = view();
     const intro = container.querySelector('#deadlines');
     expect(intro?.textContent).toContain(copy.hero.intro);
-    expect(copy.hero.intro).toContain(verifactuDates.companies);
-    expect(copy.hero.intro).toContain(verifactuDates.others);
+    expect(copy.hero.intro).toContain(verifactuDeadlineNote);
     expect(container.querySelector('.price-ticket')).not.toBeNull();
     expect(container.querySelector('.inner-hero-aside')).toHaveTextContent(
       INCLUDES.es.integration[0] ?? '',
@@ -54,47 +53,30 @@ describe('VerifactuPage', () => {
     expect(container.querySelector('[data-flow-board]')).toBeNull();
   });
 
-  it('sets the dates on a timeline in the order they fall, the postponement pending', () => {
+  it('lists who is affected, the producers sentence and the Tax Agency link', () => {
     const { container } = view();
-    const marks = [
-      ...container.querySelectorAll('#deadlines ol.date-line > li'),
-    ];
-    expect(marks.map((mark) => mark.getAttribute('data-mark'))).toEqual([
-      'producers',
-      'companies',
-      'others',
-      'announced',
-    ]);
+    const [rows] = container.querySelectorAll('#deadlines ul');
     expect(
-      marks.map((mark) => mark.querySelector('.date-line-date')?.textContent),
-    ).toEqual([
-      verifactuDates.producersFrom,
-      `antes del ${verifactuDates.companies}`,
-      `antes del ${verifactuDates.others}`,
-      verifactuDates.announcedTo,
-    ]);
-    expect(marks.map((mark) => mark.hasAttribute('data-pending'))).toEqual([
-      false,
-      false,
-      false,
-      true,
-    ]);
-    expect(container.querySelector('ol.date-line')).toHaveAttribute(
-      'aria-labelledby',
-      'deadlines-title',
-    );
+      [...(rows?.querySelectorAll('li') ?? [])].map((li) => li.textContent),
+    ).toEqual(copy.deadlines.affected);
+    expect(
+      screen.getByRole('heading', { name: copy.deadlines.affectedTitle }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.deadlines.producers)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: copy.deadlines.source.label }),
+    ).toHaveAttribute('href', copy.deadlines.source.href);
   });
 
-  it('shows the check date, the announcement, the exclusions and the disclaimer', () => {
+  it('shows the check date, the exclusions and the disclaimer', () => {
     const { container } = view();
     expect(
-      screen.getByText(`Fechas revisadas el ${verifactuDates.checkedOn}.`),
+      screen.getByText(`Información revisada el ${verifactuDates.checkedOn}.`),
     ).toBeInTheDocument();
-    expect(screen.getByText(copy.deadlines.announced)).toBeInTheDocument();
     expect(screen.getByText(copy.disclaimer)).toBeInTheDocument();
-    expect(container.querySelectorAll('#deadlines ul > li')).toHaveLength(
-      copy.deadlines.exclusions.length,
-    );
+    expect(
+      container.querySelectorAll('#deadlines .deadlines-after li'),
+    ).toHaveLength(copy.deadlines.exclusions.length);
   });
 
   it('lists six requirements and four things we do, with the sanction in euros', () => {

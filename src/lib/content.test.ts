@@ -24,7 +24,7 @@ import { home as esHome } from '@/content/es/home';
 import { legalNotice } from '@/content/es/legal-notice';
 import { llms as esLlms } from '@/content/es/llms';
 import { pricingPage as esPricing } from '@/content/es/pricing';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDates, verifactuDeadlineNote } from '@/content/es/verifactu';
 import type { CalculatorPageContent } from '@/content/types';
 import en from '@/i18n/en.json';
 import es from '@/i18n/es.json';
@@ -390,15 +390,9 @@ describe('faq', () => {
     expect(answer('start')).toContain(PUBLIC_EMAIL);
   });
 
-  it('writes the Spanish verifactu answer from the dates module', () => {
+  it('writes the Spanish verifactu answer with the shared deadline note', () => {
     const answer = FAQ.es.find(({ id }) => id === 'verifactu')?.answer;
-    for (const date of [
-      verifactuDates.companies,
-      verifactuDates.others,
-      verifactuDates.announcedTo,
-    ]) {
-      expect(answer).toContain(date);
-    }
+    expect(answer).toContain(verifactuDeadlineNote);
   });
 });
 

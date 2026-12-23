@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
 import { home as enHome } from '../src/content/en/home';
 import { home as esHome } from '../src/content/es/home';
-import { verifactuDates } from '../src/content/es/verifactu';
+import {
+  verifactuDates,
+  verifactuDeadlineNote,
+} from '../src/content/es/verifactu';
 import { formatPrice, formatPriceSummary, priceParts } from '../src/lib/money';
 import { faqPairs, jsonLdBlocks } from '../test/json-ld';
 import { SERVICES } from '../test/page-content';
@@ -408,15 +411,14 @@ for (const locale of LOCALES) {
   });
 }
 
-test('the Verifactu page shows both dates, the check date and the price without JavaScript', async ({
+test('the Verifactu page shows the deadline note, the check date and the price without JavaScript', async ({
   page,
 }) => {
   await page.goto(VERIFACTU_PAGE);
   const text = normalise(await page.locator('main').innerText());
   for (const expected of [
-    verifactuDates.companies,
-    verifactuDates.others,
-    `Fechas revisadas el ${verifactuDates.checkedOn}.`,
+    verifactuDeadlineNote,
+    `Información revisada el ${verifactuDates.checkedOn}.`,
     normalise(formatPriceSummary('es', SERVICES.es.integration.prices)),
   ]) {
     expect(text).toContain(expected);

@@ -1,6 +1,6 @@
 // TODO(albert): review answers
 import { services } from '@/content/es/services';
-import { verifactuDates } from '@/content/es/verifactu';
+import { verifactuDeadlineNote } from '@/content/es/verifactu';
 import type { HomeFaqItem, ServiceId } from '@/content/types';
 import { formatPriceSummary } from '@/lib/money';
 import { PUBLIC_EMAIL } from '@/lib/site';
@@ -53,7 +53,7 @@ export const faq = [
     id: 'verifactu',
     group: 'terms',
     question: '¿Nos ayudáis con Verifactu?',
-    answer: `Sí. Si facturas con un programa, debe cumplir el Reglamento Verifactu. Con la norma en vigor, las sociedades deben estar adaptadas antes del ${verifactuDates.companies} y los autónomos y el resto, antes del ${verifactuDates.others}; Hacienda ha anunciado un aplazamiento a ${verifactuDates.announcedTo} que aún no está en el BOE. Te ayudamos a elegir un programa adaptado y a conectarlo con tu tienda, tu CRM o tu ERP para que las facturas salgan solas. No aplica si llevas los libros por el SII o si tu domicilio fiscal está en el País Vasco o Navarra.`,
+    answer: `Sí. Si facturas con un programa, debe cumplir el Reglamento Verifactu. Te ayudamos a elegir y conectar un sistema de facturación que se adapte a tu operativa. Lo conectamos con tu tienda, tu CRM o tu ERP para que las facturas salgan solas. ${verifactuDeadlineNote} No aplica si llevas los libros por el SII o si tu domicilio fiscal está en el País Vasco o Navarra.`,
   },
   {
     id: 'maintenance',
