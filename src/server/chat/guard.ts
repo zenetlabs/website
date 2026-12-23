@@ -198,8 +198,23 @@ function claimsBooked(sentence: string): boolean {
   );
 }
 
+// "The final price is confirmed by the diagnostic" is not about the call: such
+// a phrase is cut, and the rest of the sentence is still read for a claim. Only
+// these nouns, as the whole subject, are cut: any other wording stays guarded.
+const OTHER_THING =
+  '(?:(?:the|your|our|an?|el|la|los|las|tu|tus|una?) )?(?:(?:final|fixed|exact|whatsapp|shopify|holded) )?(?:prices?|pricing|costs?|scope|quotes?|fees?|timeline|deadline|budget|estimate|data|information|credentials|transcripts?|workshops?|stock|inventory|orders?|products?|invoices?|payments?|templates?|emails?|integrations?|precios?|costes?|alcance|presupuesto|plazos?|importe|tarifas?|datos|informacion|inventario|pedidos?|productos?|facturas?|pagos?|plantillas?|correos?|integracion)(?: (?:final|exacto|cerrado|fijo))?(?: (?:of|for|del?) (?:(?:the|your|la|tu) )?(?:diagnostic|project|integration|diagnostico|proyecto|integracion))?';
+const OTHER_CLAIMS = [
+  String.raw`(?<=^\s*|[,;:—–.!?] ?)(?:(?:when|once|if|cuando|si) )?${OTHER_THING}(?: (?:and|y) ${OTHER_THING})* (?:is|are|has been|have been|esta|queda|ha quedado) (?:now |already |ya )?(?:held|reserved|confirmed|(?:guardad|reservad|confirmad)[ao])\b(?: for you\b| para ti\b)?`,
+  String.raw`(?<=^\s*)(?:queda|esta) confirmad[ao] ${OTHER_THING}(?= (?:en|por|con)\b|\s*[.,!]|\s*$)`,
+  String.raw`\b(?:(?:i|we)(?:'ve| have) confirmed (?:that we (?:work|connect|integrate)|${OTHER_THING}(?= with\b|\s*[.,!]|\s*$))|he confirmado (?:que (?:trabajamos|conectamos|integramos)|${OTHER_THING}(?= con\b|\s*[.,!]|\s*$)))\b(?!.*\b(?:held|booked|reserved|guardad[ao]|reservad[ao])\b)`,
+].map((source) => new RegExp(source, 'g'));
+
 function claimsHold(sentence: string): boolean {
-  return claims(sentence, HOLD_CLAIMS);
+  const rest = OTHER_CLAIMS.reduce(
+    (text, pattern) => text.replace(pattern, ''),
+    fold(sentence).replace(/[’‘]/g, "'"),
+  );
+  return claims(rest, HOLD_CLAIMS);
 }
 
 function claims(sentence: string, patterns: readonly Claim[]): boolean {

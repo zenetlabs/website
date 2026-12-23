@@ -341,6 +341,116 @@ describe('guardSentence', () => {
     ).toBeNull();
   });
 
+  it.each([
+    'The final price is confirmed by the diagnostic.',
+    'The scope and the price are confirmed in writing before we start.',
+    'The scope is confirmed on the free 30-minute call.',
+    'Your data is held in the EU.',
+    'Stock is reserved in Shopify as soon as the order arrives.',
+    'Stock is reserved for you in Shopify.',
+    'WhatsApp templates are confirmed by Meta.',
+    "I've confirmed that we work with Holded.",
+    'We have confirmed the integration with Shopify.',
+    'The price of the diagnostic is confirmed in writing.',
+    'Orders are confirmed the same day.',
+    'When an order is confirmed, stock is updated.',
+    'Your credentials are held in a secrets store.',
+    'Transcripts are held for 30 days.',
+    'Workshops are held online.',
+    'Your email is confirmed.',
+  ])('reads "%s" as no claim of a hold', (sentence) => {
+    expect(
+      guardSentence(`${sentence} `, { ...EN, held: false }).guard,
+    ).toBeNull();
+  });
+
+  it.each([
+    'El precio final queda confirmado en el diagnóstico.',
+    'El alcance está confirmado por escrito antes de empezar.',
+    'El presupuesto queda confirmado en la llamada.',
+    'El stock queda reservado en Holded.',
+    'El stock queda reservado para ti en Holded.',
+    'He confirmado que trabajamos con Holded.',
+    'Queda confirmado el precio en el diagnóstico.',
+    'El precio cerrado queda confirmado por escrito.',
+    'La información queda guardada en tu cuenta.',
+  ])('reads "%s" as no claim of a hold', (sentence) => {
+    expect(
+      guardSentence(`${sentence} `, { ...ES, held: false }).guard,
+    ).toBeNull();
+  });
+
+  it.each([
+    "It's booked.",
+    'Ada is booked.',
+    'Your details are confirmed.',
+    "I've confirmed your details.",
+    'Your request is confirmed.',
+    'Your integration review is booked.',
+    "With your email I've booked your call for Tuesday at 10:00.",
+    'Your chat about the integration is booked.',
+    'The date from your email is confirmed.',
+    'Your slot and price are confirmed.',
+    'Your email is confirmed - your call is booked for Tuesday at 10:00.',
+    'Your email is confirmed (and your call is booked).',
+    'The price is confirmed plus your call is confirmed.',
+    "I've booked your integration review.",
+    "I've reserved your pricing review for the 29th.",
+    "I've confirmed that we have you down for tomorrow.",
+    "I've confirmed that we can do the 29th.",
+    "I've confirmed your email and booked your call.",
+    "I've confirmed that we have Tuesday at 10:00.",
+    "You're booked for tomorrow.",
+    'Your spot is reserved.',
+    'Your appointment is confirmed.',
+    'Your 30 minutes are locked in.',
+    'Your diagnostic is booked.',
+    'Your pricing call is booked.',
+    'That day is reserved.',
+    'The 29th is confirmed.',
+    'The one you picked is held.',
+    'This one is booked.',
+    'Both are confirmed.',
+    "I've held it for you.",
+    "I've confirmed it.",
+    "I've confirmed that.",
+    "I've confirmed that for Tuesday.",
+    "I've confirmed your appointment.",
+    "I've confirmed, Ada.",
+    'Everything is confirmed.',
+    "Great, that's confirmed.",
+    'Perfect! It is confirmed.',
+    'Ada, Tuesday at 10:00 is confirmed.',
+    'The price is confirmed and your call is booked.',
+  ])('replaces "%s" while nothing is held', (sentence) => {
+    expect(guardSentence(`${sentence} `, { ...EN, held: false }).guard).toBe(
+      'held',
+    );
+  });
+
+  it.each([
+    'Queda reservada.',
+    'Con tu correo queda reservada la llamada del martes a las 10:00.',
+    'Con tus datos queda confirmada la llamada.',
+    'Tu consulta de precios está reservada.',
+    'El 29 para hablar de precios está reservado.',
+    'La fecha de tu correo queda confirmada.',
+    'He confirmado tu correo y reservado tu llamada.',
+    'Ya está confirmada.',
+    'Perfecto queda reservada.',
+    'Tu hueco está reservado.',
+    'Tu cita queda confirmada.',
+    'Tu sesión de mañana está confirmada.',
+    'Ya te la he reservado.',
+    'Ya te lo he confirmado.',
+    'He confirmado.',
+    'El precio está confirmado y tu llamada queda reservada.',
+  ])('replaces "%s" while nothing is held', (sentence) => {
+    expect(guardSentence(`${sentence} `, { ...ES, held: false }).guard).toBe(
+      'held',
+    );
+  });
+
   it('reads "press it and the time is held" as what the button will do', () => {
     for (const fine of [
       'If it\'s right as written, just press "Yes, hold this time" and the time is held for you. ',
