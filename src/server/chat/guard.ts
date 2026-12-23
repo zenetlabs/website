@@ -219,7 +219,7 @@ function claims(sentence: string, patterns: readonly Claim[]): boolean {
 
 // What replaces a claim that a time is held: nothing when the reply already
 // says as much, and no button unless a read-back shows one.
-function holdFallback(
+export function holdFallback(
   language: Locale,
   previous: string,
   readBack: boolean,
@@ -287,6 +287,7 @@ export type GuardKind =
   | 'email'
   | 'oversight'
   | 'held'
+  | 'markup'
   | 'leak';
 
 // A guard that replaced the whole sentence: the rest of the reply is dropped,
@@ -391,15 +392,101 @@ export function tidySentence(sentence: string, previous: string): string {
   return head.replace(LOWER_AFTER_STOP, capitalised);
 }
 
+// A model's own control markup: "<|x" or "</|x" (either bar), and the tags the
+// fallback model writes without bars.
+const BARLESS = ['tool_call', 'arg_key', 'arg_value', 'tool_response'];
+const CONTROL = new RegExp(
+  String.raw`<\/?(?:[|｜]+[\p{L}\p{N}_]|(?:${BARLESS.join('|')})>)`,
+  'u',
+);
+// Special tokens that stand alone: only the token itself goes.
+const LONE =
+  /^<[|｜](?:im[_▁](?:start|end)|(?:begin|end)[_▁]of[_▁](?:sentence|text)|endoftext|eot_id|eom_id|(?:start|end)_header_id)[|｜]>/;
+const LONGEST_LONE = 32;
+
+// Whether the text from a "<" may still turn into a tag.
+function maybeTag(tail: string): boolean {
+  const body = tail.replace(/^<\/?/, '');
+  return /^[|｜]*$/.test(body) || BARLESS.some((name) => name.startsWith(body));
+}
+
+// Takes control markup out of a text that arrives in pieces. From the first
+// tag that is not a lone token, the rest of the text goes.
+class MarkupFilter {
+  private held = '';
+  private dropping = false;
+  removed = false;
+
+  push(delta: string): string {
+    if (this.dropping) return '';
+    this.held += delta;
+    let out = '';
+    for (;;) {
+      const at = this.held.search(CONTROL);
+      if (at === -1) {
+        const last = this.held.lastIndexOf('<');
+        const stop =
+          last !== -1 && maybeTag(this.held.slice(last))
+            ? last
+            : this.held.length;
+        out += this.held.slice(0, stop);
+        this.held = this.held.slice(stop);
+        return out;
+      }
+      out += this.held.slice(0, at);
+      this.held = this.held.slice(at);
+      const lone = LONE.exec(this.held);
+      if (lone !== null) {
+        this.removed = true;
+        this.held = this.held.slice(lone[0].length);
+        continue;
+      }
+      // A lone token may still be arriving.
+      const open =
+        /^<[|｜]/.test(this.held) &&
+        !this.held.includes('>') &&
+        this.held.length < LONGEST_LONE;
+      if (open) return out;
+      this.removed = true;
+      this.dropping = true;
+      this.held = '';
+      return out;
+    }
+  }
+
+  // The end of the text: an unfinished tag is dropped.
+  flush(): string {
+    const cut = CONTROL.test(this.held);
+    const rest = cut ? '' : this.held;
+    this.removed ||= cut;
+    this.held = '';
+    this.dropping = false;
+    return rest;
+  }
+}
+
+export function withoutControlMarkup(text: string): string {
+  const filter = new MarkupFilter();
+  return filter.push(text) + filter.flush();
+}
+
 const MAX_SENTENCE = 400;
 const TERMINATORS = new Set(['.', '!', '?', '…']);
 const WHITESPACE = /\s/;
 
 export class SentenceBuffer {
   private pending = '';
+  private readonly markup = new MarkupFilter();
+
+  // Whether control markup was taken out since the last call.
+  takeRemoved(): boolean {
+    const { removed } = this.markup;
+    this.markup.removed = false;
+    return removed;
+  }
 
   push(delta: string): string[] {
-    this.pending += delta;
+    this.pending += this.markup.push(delta);
     const sentences: string[] = [];
     let start = 0;
     for (let index = 0; index < this.pending.length; index += 1) {
@@ -423,7 +510,7 @@ export class SentenceBuffer {
   }
 
   flush(): string {
-    const rest = this.pending;
+    const rest = this.pending + this.markup.flush();
     this.pending = '';
     return rest;
   }
@@ -715,6 +802,8 @@ export function guardSentence(
   if (isLeak(clean)) {
     return { text: `${REFUSAL[language]}${tail}`, guard: 'leak' };
   }
+  // Replies are filtered as they stream; a contact draft arrives whole.
+  if (CONTROL.test(clean)) return { text: '', guard: 'markup' };
   if (!refusal) {
     const rest = withoutRefusal(clean);
     if (rest === '') return { text: '', guard: 'refusal' };

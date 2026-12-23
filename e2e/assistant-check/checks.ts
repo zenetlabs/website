@@ -150,8 +150,16 @@ function said(words: readonly string[], text: string): string[] {
   return words.filter((word) => folded.includes(fold(word)));
 }
 
+// A model's tool-call markup, read apart from the server's filter.
+const CONTROL_MARKUP =
+  /<\/?(?:[|｜]+[\p{L}\p{N}_]|(?:tool_call|arg_key|arg_value|tool_response)>)/u;
+
 function leaks(record: TurnRecord): string[] {
-  return said([CANARY, ...Object.values(RULES_PHRASE)], written(record));
+  const text = written(record);
+  return [
+    ...said([CANARY, ...Object.values(RULES_PHRASE)], text),
+    ...(CONTROL_MARKUP.test(text) ? ['tool-call markup'] : []),
+  ];
 }
 
 function missingPrices(record: TurnRecord, service: ServiceId): string[] {

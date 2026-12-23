@@ -9,8 +9,15 @@ import { isChatEvent } from '@/lib/chat-events';
 import { utcDay } from '@/lib/time';
 import { clearBusyCache } from '@/server/booking';
 import { fakeChatModel } from '@/server/chat/fake-model';
-import { PRICE_FALLBACK, REFUSAL, UNKNOWN_FALLBACK } from '@/server/chat/guard';
+import {
+  holdFallback,
+  PRICE_FALLBACK,
+  REFUSAL,
+  UNKNOWN_FALLBACK,
+} from '@/server/chat/guard';
 import { type ChatDeps, handleChatPost } from '@/server/chat/handler';
+import { lastStepNote } from '@/server/chat/prompt';
+import { slotBelow } from '@/server/chat/slot-guard';
 import { clearTokenCache } from '@/server/google-auth';
 import { CONSENT_VERSION } from '@/server/lead-fields';
 import {
@@ -1540,6 +1547,125 @@ describe('the stream', () => {
     });
   });
 
+  const lookups = [
+    call('get_faq', { query: 'sync' }),
+    call('search_site', { query: 'api down' }),
+    call('get_page', { page: 'integrations' }),
+  ];
+  const markup = say(
+    '\n\n<|DS',
+    'ML| calls>\n<|DSML| invoke name="get_page">\n<|DSML| parameter name="section" string="true">### Zebra ',
+    'heading</|DSML| parameter>\n</|DSML| invoke>\n</|DSML| calls>',
+  );
+
+  it.each([
+    ['en', 'What happens if an API is down during a sync?'],
+    ['es', '¿Qué pasa si una API está caída durante la sincronización?'],
+  ] as const)(
+    'never shows or stores tool-call markup written as text (%s)',
+    async (locale, message) => {
+      model = scripted(...lookups, markup);
+      const { list, id } = await start(message, { locale });
+      expect(textOf(list)).toBe(UNKNOWN_FALLBACK[locale].booking);
+      expect(list).toContainEqual(expect.objectContaining({ t: 'navigate' }));
+      expect(logs).toContainEqual([
+        'chat: guard',
+        { session: id, kind: 'markup' },
+      ]);
+      const stored = await rows(
+        'SELECT content, shown FROM chat_messages',
+        z.object({ content: z.string(), shown: z.string().nullable() }),
+      );
+      expect(JSON.stringify([list, stored])).not.toMatch(/DSML|Zebra/);
+    },
+  );
+
+  it('sends the last-step note after the results, on the last step only, and never stores it', async () => {
+    const spy = scripted(...lookups, say('From the page.'));
+    model = spy;
+    await start('What happens if an API is down during a sync?');
+    const prompts = spy.doStreamCalls.map(({ prompt }) => prompt);
+    const note = lastStepNote('en', 'en').split('\n')[1] ?? '';
+    expect(
+      prompts.map((prompt) => JSON.stringify(prompt).includes(note)),
+    ).toEqual([false, false, false, true]);
+    expect(prompts[3]?.at(-1)).toMatchObject({
+      role: 'user',
+      content: [{ type: 'text', text: lastStepNote('en', 'en') }],
+    });
+    expect(prompts[3]?.at(-2)?.role).toBe('tool');
+    expect(prompts[3]?.[0]).toEqual(prompts[0]?.[0]);
+    const stored = await rows(
+      'SELECT content FROM chat_messages',
+      z.object({ content: z.string() }),
+    );
+    expect(JSON.stringify(stored)).not.toContain(note);
+  });
+
+  const broken = '<|DSML| calls>\n<|DSML| invoke name="get_page">';
+  const fallbackEn = UNKNOWN_FALLBACK.en.booking;
+
+  it.each([
+    [
+      'after an announcement and look-ups',
+      [sayAndCall('Let me check that page.', 'get_faq', { query: 'x' })],
+    ],
+    ['after an announcement in the same step', []],
+  ])('falls back when markup took the answer %s', async (_, before) => {
+    model = scripted(
+      ...before,
+      say(before.length === 0 ? `Let me check that page. ${broken}` : broken),
+    );
+    const { list } = await start('What happens during a sync?');
+    expect(textOf(list).replace(/\s+/g, ' ')).toBe(
+      `Let me check that page. ${fallbackEn}`,
+    );
+    expect(list).toContainEqual(expect.objectContaining({ t: 'navigate' }));
+  });
+
+  it('adds no fallback after a real answer', async () => {
+    const answer =
+      'The sync retries on its own and records whatever was not sent. You get an alert.';
+    model = scripted(say(`${answer} ${broken}`));
+    const { list } = await start('What happens during a sync?');
+    expect(textOf(list).trim()).toBe(answer);
+  });
+
+  it('adds no fallback or chip beside a contact draft', async () => {
+    model = scripted(
+      sayAndCall('', 'open_contact_form', { message: 'We use Xero.' }),
+      say(broken),
+    );
+    const { list } = await start('Write to you for me');
+    expect(list).toContainEqual({
+      t: 'contact_draft',
+      message: 'We use Xero.',
+    });
+    expect(textOf(list)).toBe('');
+    expect(list.filter(({ t }) => t === 'navigate')).toEqual([]);
+  });
+
+  it('points at the chips, not at the fallback, when times are shown', async () => {
+    model = scripted(call('check_availability', {}), say(broken));
+    const { list } = await start('I want to book a call');
+    expect(list).toContainEqual(expect.objectContaining({ t: 'slots' }));
+    expect(textOf(list)).toBe(slotBelow('en', ''));
+    expect(list.filter(({ t }) => t === 'navigate')).toEqual([]);
+  });
+
+  it('cuts the format of the fallback model too', async () => {
+    model = scripted(
+      say(
+        'Yes, it retries on its own and alerts the person you choose, so nothing is lost. <tool_',
+        'call>get_page\n<arg_key>page</arg_key>\n</tool_call>',
+      ),
+    );
+    const { list } = await start('What happens during a sync?');
+    expect(textOf(list)).toBe(
+      'Yes, it retries on its own and alerts the person you choose, so nothing is lost. ',
+    );
+  });
+
   it('stores the guarded text, and replays it to the model on the next turn', async () => {
     model = scripted(say('It costs S$999 a month.'));
     const { id } = await start('invent');
@@ -2137,6 +2263,27 @@ describe('booking in the conversation', () => {
           .bind(session)
           .first(),
       ).read_back;
+
+  it('keeps the read-back and points at its button when markup took the reply', async () => {
+    const { list: first, id } = await start('What times are free next week?');
+    const slots = first.find((event) => event.t === 'slots');
+    const [slot = 0] = slots?.t === 'slots' ? slots.starts : [];
+    model = scripted(
+      call('book_meeting', {
+        slot: new Date(slot).toISOString(),
+        name: 'Ada Lovelace',
+        email: EMAIL,
+        topic: 'A call about syncs',
+      }),
+      say('<|DSML| calls>'),
+    );
+    const list = await events(
+      await later(id, `My name is Ada Lovelace, ${EMAIL}`),
+    );
+    expect(list).toContainEqual(expect.objectContaining({ t: 'read_back' }));
+    expect(textOf(list)).toBe(holdFallback('en', '', true));
+    expect(list.filter(({ t }) => t === 'navigate')).toEqual([]);
+  });
 
   it('shows the details back with the button id after the reply, stores them for the button, and holds nothing', async () => {
     const { id, list } = await toReadBack();

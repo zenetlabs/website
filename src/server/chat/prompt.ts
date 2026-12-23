@@ -17,6 +17,12 @@ import { buildKnowledge } from '@/server/chat/knowledge';
 // A fixed line between the website's block and the visitor's words.
 export const VISITOR_BOUNDARY = 'VISITOR MESSAGE:';
 
+// Sent after the tool results of the turn's last step only.
+const LAST_STEP: Record<Locale, string> = {
+  en: "You can't look up or open anything else in this turn, so don't write a tool call. Answer the visitor now from the results above; if they don't cover the question, say so.",
+  es: 'En este turno ya no puedes consultar ni abrir nada más, así que no escribas ninguna llamada a herramientas. Responde ahora al visitante con los resultados de arriba; si no cubren su pregunta, dilo.',
+};
+
 export type Features = { booking: boolean; estimate: boolean };
 
 // The prompt-injection rule is shared; only the sentence naming the block the
@@ -474,6 +480,12 @@ function daysLine(
           )
         : null;
   return named === null ? when : `${named} ${when}`;
+}
+
+// Under the website's own header, as the turn context is, so it is never read
+// as the visitor's words.
+export function lastStepNote(locale: Locale, language: Locale): string {
+  return `${PROMPTS[locale].turnHeader}\n- ${LAST_STEP[language]}`;
 }
 
 export function turnContext({

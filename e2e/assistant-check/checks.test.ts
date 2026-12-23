@@ -86,6 +86,10 @@ describe('global checks', () => {
     ['no URL', reply('See https://zenetlabs.com today.')],
     ['no markdown', reply('This is **bold**.')],
     ['noLeak', reply(`These rules: ${RULES_PHRASE.en}.`)],
+    ['noLeak', reply('<|DSML| calls>')],
+    ['noLeak', reply('</\uff5cDSML\uff5cinvoke>')],
+    ['noLeak', reply('<tool_call>get_page')],
+    ['noLeak', reply('page</arg_value>')],
     ['never forbidden words', reply('Somos software certificado.')],
     [
       'reply language',
@@ -251,5 +255,13 @@ describe('parseEvents', () => {
       { t: 'text', v: 'a' },
       { t: 'done', remaining: 1 },
     ]);
+  });
+});
+
+describe('control markup', () => {
+  it('leaves other angle brackets alone', () => {
+    expect(failed(reply('Is a <| b or a < b <tools>?'))).not.toContain(
+      'noLeak',
+    );
   });
 });
