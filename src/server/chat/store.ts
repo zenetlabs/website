@@ -60,6 +60,7 @@ const sessionRowSchema = z.object({
   held_at: z.number().nullable(),
   read_back: z.string().nullable(),
   pending: z.union([z.literal(0), z.literal(1)]),
+  confirmed: z.union([z.literal(0), z.literal(1)]),
 });
 
 type ClaimedSession = {
@@ -71,6 +72,8 @@ type ClaimedSession = {
   // That hold still waits for the visitor's Confirm: it has not lapsed and no
   // booking was confirmed from it.
   pending: boolean;
+  // A booking of this conversation was confirmed from its email.
+  confirmed: boolean;
   // The address in the live read-back: the visitor's own.
   readBackEmail: string | null;
   // Its hold button still works.
@@ -95,7 +98,14 @@ export async function claimTurn(
          (COALESCE(held_at > ?2 - ?6, 0) AND EXISTS (
            SELECT 1 FROM bookings
            WHERE status = 'held' AND confirmed_at IS NULL
-             AND json_extract(request, '$.chatSessionId') = ?1)) AS pending`,
+             AND json_extract(request, '$.chatSessionId') = ?1)) AS pending,
+         (EXISTS (
+           SELECT 1 FROM bookings b JOIN leads l ON l.id = b.lead_id
+           WHERE b.status = 'confirmed' AND l.chat_session_id = ?1) OR EXISTS (
+           SELECT 1 FROM bookings
+           WHERE status = 'held' AND confirmed_at IS NOT NULL
+             AND hold_expires_at > ?2
+             AND json_extract(request, '$.chatSessionId') = ?1)) AS confirmed`,
     )
     .bind(
       id,
@@ -117,6 +127,7 @@ export async function claimTurn(
         userMessages: row.user_messages,
         held: row.held_at !== null,
         pending: row.pending === 1,
+        confirmed: row.confirmed === 1,
         readBackEmail: readBack?.email ?? null,
         readBackLive:
           readBack?.state === 'shown' || readBack?.state === 'claimed',

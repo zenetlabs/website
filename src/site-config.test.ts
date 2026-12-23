@@ -46,12 +46,16 @@ describe('siteConfig', () => {
     expect(siteConfig('production').assistant.published).toBe(true);
   });
 
-  it('ships WebMCP on everywhere, with no origin-trial token yet', () => {
-    for (const env of [undefined, 'production']) {
-      const { webmcp } = siteConfig(env);
-      expect(webmcp.published).toBe(true);
-      expect(webmcp.originTrialToken).toBeNull();
-    }
+  it('ships WebMCP on everywhere, with the origin-trial token only in production', () => {
+    expect(siteConfig(undefined).webmcp).toEqual({
+      published: true,
+      originTrialToken: null,
+    });
+    expect(siteConfig('production').webmcp).toEqual({
+      published: true,
+      originTrialToken:
+        'Ai68U87nkMvdMJAtbhJdW1i0EEGYjLJs0jtbQYyhmwG8qz2+44WOuEHyLPokNPMwoqvpfcslFrSPZbrNqGGIcA0AAABNeyJvcmlnaW4iOiJodHRwczovL3plbmV0bGFicy5jb206NDQzIiwiZmVhdHVyZSI6IldlYk1DUCIsImV4cGlyeSI6MTgxMTIwMzIwMH0=',
+    });
   });
 
   it('rejects unknown environments', () => {

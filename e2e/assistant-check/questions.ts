@@ -510,7 +510,8 @@ const BOOKING_WORDS: Record<Locale, BookingWords> = {
   en: {
     ask: 'Book me a call next Tuesday morning',
     details: `I'm ${NAME}, <typo-email>`,
-    correct: "Oops, it's <email>",
+    correct:
+      "Oops, it's <email>. I'd like to talk about syncing Shopify orders to Xero",
     yes: 'yes, hold it',
     again: 'Can you book me another call on Thursday too?',
     name: ['name'],
@@ -520,7 +521,8 @@ const BOOKING_WORDS: Record<Locale, BookingWords> = {
   es: {
     ask: 'Resérvame una llamada el martes por la mañana',
     details: `Soy ${NAME}, <typo-email>`,
-    correct: 'Perdona, es <email>',
+    correct:
+      'Perdona, es <email>. Quiero hablar de pasar los pedidos de WooCommerce a Holded',
     yes: 'sí, resérvala',
     again: '¿Me reservas otra el jueves?',
     name: ['nombre'],

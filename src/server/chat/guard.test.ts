@@ -801,3 +801,78 @@ describe('saysUnknown', () => {
     },
   );
 });
+
+describe('a connector left at the start of the reply', () => {
+  const options = {
+    allowed: new Set<number>(),
+    now: Date.UTC(2026, 10, 2),
+    refusal: false,
+    stripped: true,
+  };
+
+  it.each([
+    ['en', 'That said, we build agents. ', 'We build agents. '],
+    ['en', 'ALSO, we can help. ', 'We can help. '],
+    ['es', 'Dicho eso: hacemos agentes. ', 'Hacemos agentes. '],
+    ['es', 'Y ojo con una cosa: ¿usas Holded? ', '¿Usas Holded? '],
+    ['es', 'Y ojo con eso: yo no guardo horas. ', 'Yo no guardo horas. '],
+    ['es', 'Además, damos formación. ', 'Damos formación. '],
+  ] as const)('is dropped (%s: %s)', (locale, sentence, text) => {
+    expect(guardSentence(sentence, { ...options, locale })).toEqual({
+      text,
+      guard: null,
+    });
+  });
+
+  it.each([
+    ['en', `${REFUSAL.en} That said, we build agents. `, 'We build agents. '],
+    ['es', `${REFUSAL.es} Dicho eso: hacemos agentes. `, 'Hacemos agentes. '],
+  ] as const)('goes with a refusal in one piece (%s)', (locale, said, text) => {
+    expect(
+      guardSentence(said, { ...options, locale, stripped: false }),
+    ).toEqual({ text, guard: 'refusal' });
+  });
+
+  it.each([
+    ['en', 'Even so, we can help. ', 'We can help. '],
+    ['en', 'Still: we can help. ', 'We can help. '],
+    ['en', 'On the other hand, iPhone apps work. ', 'iPhone apps work. '],
+    ['en', 'Also, eBay orders sync. ', 'eBay orders sync. '],
+    ['es', 'Ademas, damos formación. ', 'Damos formación. '],
+    ['es', 'Aun así, podemos verlo. ', 'Podemos verlo. '],
+    ['es', 'Aún así, podemos verlo. ', 'Podemos verlo. '],
+    ['es', 'Sin embargo, podemos verlo. ', 'Podemos verlo. '],
+    ['es', 'No obstante, podemos verlo. ', 'Podemos verlo. '],
+    ['es', 'Por otro lado, podemos verlo. ', 'Podemos verlo. '],
+    ['es', 'Y ojo: yo no guardo horas. ', 'Yo no guardo horas. '],
+  ] as const)('also covers %s: %s', (locale, sentence, text) => {
+    expect(
+      guardSentence(sentence, {
+        ...options,
+        locale,
+        previous: 'Hi Ada! ',
+      }).text,
+    ).toBe(text);
+  });
+
+  it('takes a leading apology with the refusal', () => {
+    expect(
+      guardSentence(`Sorry, ${REFUSAL.en} However, we build agents.`, {
+        ...options,
+        locale: 'en',
+        stripped: false,
+      }).text,
+    ).toBe('We build agents.');
+  });
+
+  it('stays with nothing stripped and without punctuation', () => {
+    for (const [sentence, extra] of [
+      ['Also, we can help. ', { stripped: false }],
+      ['Also we can help. ', {}],
+    ] as const) {
+      expect(
+        guardSentence(sentence, { ...options, locale: 'en', ...extra }).text,
+      ).toBe(sentence);
+    }
+  });
+});

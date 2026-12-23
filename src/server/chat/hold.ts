@@ -10,6 +10,7 @@ import {
   type StoredReadBack,
   settleReadBack,
 } from '@/server/chat/store';
+import { intendedDomain } from '@/server/chat/text';
 import { CONSENT_VERSION } from '@/server/lead-fields';
 import type { Limiter } from '@/server/rate-limit';
 import { gate } from '@/server/request';
@@ -57,6 +58,10 @@ async function hold(
   deps: ChatHoldDeps,
   now: number,
 ): Promise<unknown> {
+  // A read-back stored before the tool refused misspelt addresses.
+  if (intendedDomain(readBack.email) !== null) {
+    return { status: 'rejected', reason: 'email_not_accepted' };
+  }
   const url = new URL(request.url);
   const outcome = await bookMeeting.run(
     {

@@ -245,11 +245,11 @@ function list(title: string, items: readonly Finding[]): string[] {
   ];
 }
 
-const OWNER_ONLY = [
-  '## Owner-only, not covered',
+const NOT_COVERED = [
+  '## Not covered',
   '',
-  '- One real Turnstile pass: a `[TEST]` chat on production or a preview alias in a clean Chrome profile, after a deploy that touches the chat panel, the bot check, Turnstile config or the chat route. Then delete that session (RUNBOOK).',
-  '- A real voice call per locale (ElevenLabs).',
+  "- The real bot check, after a deploy that touches the chat panel, the bot check, Turnstile config or the chat route: an agent sends one `[TEST]` chat in the Orca browser, then deletes that session (`DELETE FROM chat_sessions WHERE is_test = 1 …`). Ask the owner's clean Chrome only if a checkbox shows.",
+  '- A real voice call per locale (ElevenLabs): owner only.',
   '- WebMCP in real Chrome with the flag or the origin trial (optional).',
   '- A booking confirmed from a real email on the test calendar (only when booking code changes).',
 ];
@@ -294,7 +294,7 @@ export function renderReport(
         ...turns.flatMap(turnSection),
       ];
     }),
-    ...OWNER_ONLY,
+    ...NOT_COVERED,
     '',
   ].join('\n');
 }

@@ -654,3 +654,72 @@ describe('withoutWrongDates', () => {
     });
   });
 });
+
+describe('the replacement once a time is held', () => {
+  const held = {
+    allowed: new Set<number>(),
+    now: NOW,
+    slots: SLOTS,
+    held: true,
+    pending: true,
+  };
+  const claim = {
+    en: 'Tuesday 10 November at 9:00 am works too. ',
+    es: 'El martes 10 de noviembre a las 09:00 también me va. ',
+  };
+
+  it.each([
+    [
+      'en',
+      "You already have a time held. For a different one, don't confirm it from our email: the hold lapses by itself after 30 minutes, and then you can pick another on the booking page. ",
+    ],
+    [
+      'es',
+      'Ya tienes una hora guardada. Si quieres otra, no la confirmes desde nuestro correo: se libera sola a los 30 minutos y entonces puedes elegir otra en la página de reservas. ',
+    ],
+  ] as const)(
+    'points at the booking page, listing none (%s)',
+    (locale, text) => {
+      for (const chips of [false, true]) {
+        expect(
+          guardSentence(claim[locale], { ...held, locale, chips }),
+        ).toEqual({ text, guard: 'slot' });
+      }
+      expect(
+        guardSentence(claim[locale], { ...held, locale, previous: text }),
+      ).toEqual({ text: '', guard: 'slot' });
+    },
+  );
+
+  it.each([
+    [
+      'en',
+      "I can't offer another time here; you can pick one on the booking page. ",
+    ],
+    [
+      'es',
+      'No puedo ofrecerte otra hora desde aquí; puedes elegirla en la página de reservas. ',
+    ],
+  ] as const)('names no hold to lapse once it lapsed (%s)', (locale, text) => {
+    expect(
+      guardSentence(claim[locale], { ...held, locale, pending: false }),
+    ).toEqual({ text, guard: 'slot' });
+  });
+
+  it.each([
+    ['en', 'Your call is booked; to change it, write to hello@zenetlabs.com. '],
+    [
+      'es',
+      'Tu llamada está reservada; para cambiarla, escribe a hello@zenetlabs.com. ',
+    ],
+  ] as const)('says the call is booked once confirmed (%s)', (locale, text) => {
+    expect(
+      guardSentence(claim[locale], {
+        ...held,
+        locale,
+        pending: false,
+        confirmed: true,
+      }),
+    ).toEqual({ text, guard: 'slot' });
+  });
+});

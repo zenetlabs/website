@@ -140,6 +140,7 @@ describe('claimTurn: the hold and its button', () => {
     expect(await session(NOW + 29 * MINUTE)).toMatchObject({
       held: true,
       pending: true,
+      confirmed: false,
     });
   });
 
@@ -149,6 +150,15 @@ describe('claimTurn: the hold and its button', () => {
       held: true,
       pending: false,
     });
+  });
+
+  it('is confirmed while the confirmed hold becomes an event', async () => {
+    await held(NOW + MINUTE);
+    await DB.prepare('UPDATE bookings SET hold_expires_at = ?1')
+      .bind(NOW + 3 * MINUTE)
+      .run();
+    expect((await session(NOW + 2 * MINUTE)).confirmed).toBe(true);
+    expect((await session(NOW + 4 * MINUTE)).confirmed).toBe(false);
   });
 
   it('is not pending once confirmed', async () => {

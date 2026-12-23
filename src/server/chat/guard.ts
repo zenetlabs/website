@@ -15,7 +15,7 @@ import {
   slotViolation,
   withoutWrongDates,
 } from '@/server/chat/slot-guard';
-import { fold, hasWord } from '@/server/chat/text';
+import { EMAIL, fold, foldInPlace, hasWord } from '@/server/chat/text';
 
 export const CANARY = 'ZL-ASSIST';
 
@@ -232,6 +232,28 @@ function holdFallback(
     : HOLD_FALLBACK[language];
 }
 
+// What replaces an unprovable time once a time is held: listing times would
+// invite a second hold, so the way to another one is the booking page.
+const HELD_TIME: Record<
+  Locale,
+  { pending: string; lapsed: string; confirmed: string }
+> = {
+  en: {
+    pending:
+      "You already have a time held. For a different one, don't confirm it from our email: the hold lapses by itself after 30 minutes, and then you can pick another on the booking page.",
+    lapsed:
+      "I can't offer another time here; you can pick one on the booking page.",
+    confirmed: `Your call is booked; to change it, write to ${PUBLIC_EMAIL}.`,
+  },
+  es: {
+    pending:
+      'Ya tienes una hora guardada. Si quieres otra, no la confirmes desde nuestro correo: se libera sola a los 30 minutos y entonces puedes elegir otra en la página de reservas.',
+    lapsed:
+      'No puedo ofrecerte otra hora desde aquí; puedes elegirla en la página de reservas.',
+    confirmed: `Tu llamada está reservada; para cambiarla, escribe a ${PUBLIC_EMAIL}.`,
+  },
+};
+
 // Webmail domains a typo hint may name ("did you mean gmail.com?").
 const MAILBOX_DOMAINS = [
   'gmail.com',
@@ -321,6 +343,7 @@ function claimsOwnership(sentence: string): boolean {
 const REFUSAL_LINES = Object.values(REFUSAL).map(
   (line) => new RegExp(`${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu'),
 );
+const APOLOGY = /^\s*(?:sorry|lo siento|perdona|disculpa)\s*[,.;:!]+\s*/i;
 const LEFTOVER =
   /^[\s,.;:!?¡¿-]*(?:sorry|lo siento|perdona|disculpa)?[\s,.;:!?¡¿-]*$/i;
 
@@ -330,13 +353,29 @@ function withoutRefusal(sentence: string): string | null {
   for (const line of REFUSAL_LINES) {
     if (!line.test(sentence)) continue;
     const rest = sentence.replace(line, '');
-    return LEFTOVER.test(rest) ? '' : rest.trimStart();
+    return LEFTOVER.test(rest) ? '' : rest.replace(APOLOGY, '').trimStart();
   }
   return null;
 }
 
 const LOWER_AFTER_STOP = /([!?…]\s+[¿¡"«“(]*|[.!?…]\s*[¿¡])(\p{Ll})/gu;
-const LOWER_START = /^(\s*[¿¡"«“(]*)(\p{Ll})/u;
+// A capital second letter marks a name ("iPhone", "eBay"): it stays as written.
+const LOWER_START = /^(\s*[¿¡"«“(]*)(\p{Ll})(?!\p{Lu})/u;
+
+const capitalised = (_: string, lead: string, letter: string) =>
+  `${lead}${letter.toUpperCase()}`;
+
+// A connector that only makes sense after the sentence before it, matched
+// without accents.
+const OPENER =
+  /^\s*(?:that said|that being said|having said that|with that said|also|however|even so|still|on the other hand|dicho (?:eso|esto)|y ojo(?: con (?:una cosa|eso|esto))?|ademas|ahora bien|aun asi|eso si|sin embargo|no obstante|por otro lado)\s*[,:;—–]\s*/;
+
+// The sentence without its leading connector, capitalised; null when it has none.
+function withoutOpener(sentence: string): string | null {
+  const found = OPENER.exec(foldInPlace(sentence));
+  if (found === null) return null;
+  return sentence.slice(found[0].length).replace(LOWER_START, capitalised);
+}
 
 // A sentence glued to the one before it ("primero?¿te interesa") or started
 // in lower case where a new sentence begins. `previous` is the text already
@@ -348,10 +387,8 @@ export function tidySentence(sentence: string, previous: string): string {
     previous.trim() === '' ||
     /(?:[!?…]|\n)\s*$/.test(previous) ||
     (/\.\s*$/.test(previous) && /^\s*[¿¡]/.test(spaced));
-  const upper = (_: string, lead: string, letter: string) =>
-    `${lead}${letter.toUpperCase()}`;
-  const head = fresh ? spaced.replace(LOWER_START, upper) : spaced;
-  return head.replace(LOWER_AFTER_STOP, upper);
+  const head = fresh ? spaced.replace(LOWER_START, capitalised) : spaced;
+  return head.replace(LOWER_AFTER_STOP, capitalised);
 }
 
 const MAX_SENTENCE = 400;
@@ -491,7 +528,6 @@ const LOCALE_CURRENCY: Record<Locale, AmountCurrency> = {
   es: 'EUR',
 };
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const URL_LIKE = /(?:https?:\/\/|www\.)\S+/gi;
 // Any dotted name that ends in a TLD-shaped word. These names are not links
 // and the allowlist keeps them readable.
@@ -580,11 +616,6 @@ function isForeign(
   return lower !== PUBLIC_EMAIL && !allowed.has(lower);
 }
 
-// The addresses in a text, lowercased: what the visitor typed may be shown back.
-export function emailsIn(text: string): string[] {
-  return (text.match(EMAIL) ?? []).map((address) => address.toLowerCase());
-}
-
 // Splits the sentence from its trailing whitespace so a replacement keeps the layout.
 function trailing(sentence: string): string {
   return /\s*$/.exec(sentence)?.[0] ?? '';
@@ -621,6 +652,9 @@ type GuardOptions = {
   visitorDays?: readonly ResolvedDay[];
   facts?: Facts;
   refusal?: boolean;
+  // The sentence right before this one was taken out, so a connector that
+  // opens this one points at nothing.
+  stripped?: boolean;
   // The visitor asks whether a person checks everything: the answer is no.
   oversight?: boolean;
   // The addresses the visitor typed in this conversation, lowercased: a reply
@@ -636,6 +670,8 @@ type GuardOptions = {
   readBack?: boolean;
   // The held time still waits for the visitor's Confirm in the email.
   pending?: boolean;
+  // The visitor confirmed it: the call is booked.
+  confirmed?: boolean;
 };
 
 const YES_OPENER =
@@ -665,12 +701,14 @@ export function guardSentence(
     visitorDays = [],
     facts,
     refusal = true,
+    stripped = false,
     oversight = false,
     allowedEmails,
     allowedDomains,
     held,
     readBack = false,
     pending = false,
+    confirmed = false,
   } = options;
   const clean = stripMarkup(normalise(sentence));
   const tail = trailing(clean);
@@ -681,9 +719,13 @@ export function guardSentence(
     const rest = withoutRefusal(clean);
     if (rest === '') return { text: '', guard: 'refusal' };
     if (rest !== null) {
-      const kept = guardSentence(rest, options);
+      const kept = guardSentence(rest, { ...options, stripped: true });
       return { text: kept.text, guard: kept.guard ?? 'refusal' };
     }
+  }
+  if (stripped) {
+    const opened = withoutOpener(clean);
+    if (opened !== null) return guardSentence(opened, options);
   }
   // The first sentence of an oversight answer must not say yes: routine steps
   // run unchecked, so the opener becomes "Not everything:".
@@ -738,9 +780,16 @@ export function guardSentence(
       ? null
       : slotViolation(clean, { slots, now, previous: shown });
   if (slot !== null) {
-    const text = chips
-      ? slotBelow(language, shown)
-      : slotFallback(language, slots ?? [], now);
+    let text: string;
+    if (held === true) {
+      const state = confirmed ? 'confirmed' : pending ? 'pending' : 'lapsed';
+      const line = HELD_TIME[language][state];
+      text = shown.includes(line) ? '' : line;
+    } else {
+      text = chips
+        ? slotBelow(language, shown)
+        : slotFallback(language, slots ?? [], now);
+    }
     return {
       text: text === '' ? '' : `${text}${tail}`,
       guard: slot === 'date' ? 'slot' : 'time',
