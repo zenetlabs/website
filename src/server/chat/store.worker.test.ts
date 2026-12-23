@@ -60,6 +60,7 @@ beforeEach(async () => {
     DB.prepare('DELETE FROM ai_usage'),
     DB.prepare('DELETE FROM chat_ip_usage'),
     DB.prepare('DELETE FROM leads'),
+    DB.prepare('DELETE FROM bookings'),
   ]);
 });
 
@@ -92,6 +93,96 @@ describe('createSession', () => {
     expect(results.map((column) => column.name).join(' ')).not.toMatch(
       /ip|address/i,
     );
+  });
+});
+
+describe('claimTurn: the hold and its button', () => {
+  const MINUTE = 60_000;
+
+  function readBack(state: string) {
+    return JSON.stringify({
+      id: ID,
+      slot: '2026-11-03T02:00:00.000Z',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      company: null,
+      topic: 'Call',
+      locale: 'en',
+      timeZone: 'Asia/Singapore',
+      consentVersion: '2026-11-01',
+      state,
+      claimedAt: null,
+      result: null,
+    });
+  }
+
+  async function held(confirmedAt: number | null = null) {
+    await start();
+    await DB.batch([
+      DB.prepare('UPDATE chat_sessions SET held_at = ?1').bind(NOW),
+      DB.prepare(
+        `INSERT INTO bookings (id, created_at, slot_start, slot_end, day, status,
+           email, channel, request, confirmed_at)
+         VALUES ('b1', ?1, ?1, ?1, '2026-11-03', 'held', 'ada@example.com',
+           'chat', ?2, ?3)`,
+      ).bind(NOW, JSON.stringify({ chatSessionId: ID }), confirmedAt),
+    ]);
+  }
+
+  async function session(now: number) {
+    const claim = await claimTurn(DB, ID, now);
+    if (claim.status !== 'ok') throw new Error(claim.status);
+    return claim.session;
+  }
+
+  it('is pending while the held booking waits for Confirm', async () => {
+    await held();
+    expect(await session(NOW + 29 * MINUTE)).toMatchObject({
+      held: true,
+      pending: true,
+    });
+  });
+
+  it('is not pending once the hold has lapsed', async () => {
+    await held();
+    expect(await session(NOW + 31 * MINUTE)).toMatchObject({
+      held: true,
+      pending: false,
+    });
+  });
+
+  it('is not pending once confirmed', async () => {
+    await held(NOW + MINUTE);
+    expect(await session(NOW + 2 * MINUTE)).toMatchObject({
+      held: true,
+      pending: false,
+    });
+    await DB.prepare(
+      "UPDATE bookings SET status = 'confirmed', request = NULL",
+    ).run();
+    expect((await session(NOW + 3 * MINUTE)).pending).toBe(false);
+  });
+
+  it('is neither held nor pending before a hold', async () => {
+    await start();
+    expect(await session(NOW + 1)).toMatchObject({
+      held: false,
+      pending: false,
+      readBackLive: false,
+    });
+  });
+
+  it.each([
+    ['shown', true],
+    ['claimed', true],
+    ['held', false],
+    ['failed', false],
+  ])('reads a %s read-back as live: %s', async (state, live) => {
+    await start();
+    await DB.prepare('UPDATE chat_sessions SET read_back = ?1')
+      .bind(readBack(state))
+      .run();
+    expect((await session(NOW + 1)).readBackLive).toBe(live);
   });
 });
 

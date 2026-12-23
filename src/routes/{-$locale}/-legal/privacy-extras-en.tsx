@@ -230,3 +230,14 @@ export function VoiceRetention() {
     </li>
   );
 }
+
+// Also the assistant knows: how long an enquiry, and a chat kept with it, lasts.
+export function EnquiryRetention() {
+  return (
+    <li>
+      Enquiries and bookings, with their source data, the record of the policy
+      you read and the record of the emails we sent: we delete them from the
+      site database automatically 24 months after we receive them.
+    </li>
+  );
+}

@@ -17,6 +17,7 @@ import {
   AssistantTransfer,
   CalculatorUse,
   CloudflareProcessor,
+  EnquiryRetention,
   VoiceBasis,
   VoiceProcessor,
   VoiceRetention,
@@ -334,12 +335,7 @@ function Retention({ legalEs }: Parts) {
   return (
     <LegalSection section={SECTIONS.retention}>
       <ul>
-        <li>
-          Consultas y reservas, con sus datos de origen, el registro de tu
-          consentimiento y el registro de los correos que enviamos: las borramos
-          automáticamente de la base de datos del sitio 24 meses después de
-          recibirlas.
-        </li>
+        <EnquiryRetention />
         <li>
           Solicitudes de reserva que no llegan a confirmarse: el nombre, la
           empresa y el tema se borran cuando la solicitud caduca, 30 minutos

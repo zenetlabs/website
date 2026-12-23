@@ -1,7 +1,10 @@
 import type { ModelMessage } from 'ai';
+import { chatCopy as chatEn } from '@/content/en/chat';
+import { chatCopy as chatEs } from '@/content/es/chat';
 import type { ServiceId, Services } from '@/content/types';
 import type { Locale } from '@/lib/i18n';
 import { PUBLIC_EMAIL } from '@/lib/site';
+import { WEEKDAY_NAMES } from '@/lib/weekday-names';
 import type { ResolvedDay } from '@/server/chat/intent';
 import {
   abandonsCalendar,
@@ -87,31 +90,146 @@ const HOLD_FALLBACK: Record<Locale, string> = {
   es: 'Todavía no hay nada guardado: si los datos están bien, pulsa «Sí, reserva esta hora» debajo de ellos.',
 };
 
+// The same, when there is no read-back and so no button to point at.
+const NOTHING_HELD: Record<Locale, string> = {
+  en: 'Nothing is held yet.',
+  es: 'Todavía no hay nada guardado.',
+};
+
+// The reply already says so, or already points at the button.
+const SAID_NOTHING_HELD =
+  /\b(?:nothing (?:is |has been )?(?:held|booked|reserved)|no hay nada (?:guardado|reservado)|nada (?:esta )?(?:guardado|reservado))\b/;
+const BUTTONS = [chatEn, chatEs].map((copy) => fold(copy.readBack.confirm));
+
+// A held time is not booked until the visitor confirms it from the email.
+const HELD_NOTICE: Record<Locale, string> = {
+  en: 'Your time is held and we emailed you a link. The call is booked once you press Confirm in that email within 30 minutes.',
+  es: 'Tu hora está guardada y te hemos enviado un enlace por correo. La llamada queda reservada cuando pulses Confirmar en ese correo, en los próximos 30 minutos.',
+};
+
 // "…is booked once you press Confirm" describes the future, not a hold.
 const NOT_YET = String.raw`(?! (?:once|when|after|only|as soon|until|if|cuando|en cuanto|solo|al|una vez|si)\b)`;
+
+// What is done once the visitor presses or confirms: "Press it and the time is
+// held" is no claim. An instruction to them only, never "I can confirm".
+const CONDITION =
+  /\b(?:press|click|tap)\b.*(?:\band\b|\bthen\b|,)|\b(?:pulsa|pulsas|pulses|pulsalo|haz clic)\b.*(?:\by\b|,)|^(?:(?:so|and|y|entonces) )?(?:if|once|when|after|as soon as|si|cuando|en cuanto|una vez|al)\b.*\b(?:press|click|tap|confirm|pulsa|pulses|pulsar|confirmes|confirmar)\b|(?:^|\b(?:please|simply|then|so) )(?:confirm (?:it|in|from|the (?:link|email))|confirma(?:la|lo| desde| en)\b|confirmala|confirmalo).*(?:\band\b|\by\b|,)/;
+
+type Claim = { pattern: RegExp; passive: boolean };
+
+// The claims a set of verbs makes: the passive ones ("is held", "queda
+// guardada") may be what a press will bring; "I've held it" never is.
+function claimsOf(verbs: {
+  passive: string;
+  first: string;
+  esPassive: string;
+  esFirst: string;
+}): Claim[] {
+  const passive = [
+    String.raw`\b(?:is|are|'s|'re|has been|have been) (?:now |already |all )?(?:${verbs.passive})\b(?! (?:up|out)\b)`,
+    String.raw`\b(?:${verbs.passive}) (?:it |that |this |the time |that time |this time )?for you\b`,
+    String.raw`\b(?:esta|queda|ha quedado|quedo|ya esta|tienes) (?:ya )?(?:(?:la|tu) (?:llamada|cita|reunion|hora) (?:ya )?)?(?:${verbs.esPassive})[ao]s?\b`,
+  ];
+  const first = [
+    String.raw`\b(?:i|we)(?:'ve| have)? (?:now |just |already )?(?:${verbs.first})\b`,
+    String.raw`\b(?:te )?(?:la |lo )?he (?:${verbs.esFirst})o\b`,
+  ];
+  return [
+    ...passive.map((source) => claim(source, true)),
+    ...first.map((source) => claim(source, false)),
+  ];
+}
+
+function claim(source: string, passive: boolean): Claim {
+  return { pattern: new RegExp(`${source}${NOT_YET}`), passive };
+}
+
 const HOLD_CLAIMS = [
-  String.raw`\b(?:i|we)(?:'ve| have)? (?:now |just |already )?(?:held|booked|reserved|confirmed|locked in)\b`,
-  String.raw`\b(?:is|are|'s|has been|have been) (?:now |already |all )?(?:held|booked|reserved|confirmed|locked in)\b`,
-  String.raw`\b(?:held|booked|reserved) (?:it |that |this |the time |that time |this time )?for you\b`,
-  String.raw`\b(?:te )?(?:la |lo )?he (?:guardado|reservado|confirmado|bloqueado)\b`,
-  String.raw`\b(?:esta|queda|ha quedado|quedo|ya esta) (?:ya )?(?:guardad|reservad|confirmad|bloquead)[ao]s?\b`,
-  String.raw`\b(?:guardad|reservad)[ao] para ti\b`,
-].map((claim) => new RegExp(`${claim}${NOT_YET}`));
+  ...claimsOf({
+    passive: 'held|booked|reserved|confirmed|locked in',
+    first: 'held|booked|reserved|confirmed|locked in',
+    esPassive: 'guardad|reservad|confirmad|bloquead',
+    esFirst: 'guardad|reservad|confirmad|bloquead',
+  }),
+  claim(String.raw`\b(?:guardad|reservad)[ao] para ti\b`, true),
+];
 const HOLD_NEGATION =
   /\b(?:nothing|not|isn't|aren't|hasn't|haven't|won't|never|nada|todavia no|aun no|no)\b/;
 // A negation counts only inside its own clause ("Nothing is held yet, and
 // your call is booked" still claims a booking).
-const CLAUSE = /[,;:]|\s(?:but|and|so|pero|y|asi que)\s/;
+const CLAUSE = /[,;:—–]|\s(?:but|and|so|pero|y|asi que)\s/;
+
+// Once a time is held, saying so is true; calling it booked is not.
+const BOOKED_CLAIMS = [
+  ...claimsOf({
+    passive: 'booked|confirmed',
+    first: 'booked',
+    esPassive: 'reservad|confirmad|agendad',
+    esFirst: 'reservad|agendad',
+  }),
+  claim(
+    String.raw`\b(?:you(?:'re| are)|we(?:'re| are)|that(?:'s| is)|it(?:'s| is)|everything(?:'s| is)) (?:now |already )?all set\b(?! up\b)`,
+    true,
+  ),
+  claim(String.raw`^\s*all set\b(?! up\b)`, true),
+  claim(
+    String.raw`\b(?:ya esta todo|todo listo|todo esta listo|queda todo listo|ya esta listo)\b`,
+    true,
+  ),
+];
+
+// Only a sentence about the call can call it booked: "the diagnostic is
+// scheduled" or "your email is confirmed" are not.
+const NAMES_CALL = new RegExp(
+  String.raw`\b(?:call|meeting|booking|time|slot|llamada|cita|reunion|reserva|hora|${Object.keys(WEEKDAY_NAMES).join('|')})\b|\b\d{1,2}[:h]\d{2}|\b\d{1,2} ?[ap]\.?m\b`,
+);
+// "Great — all set." names nothing, and says it is done all the same.
+const BARE_DONE =
+  /(?:^|[,;:—–!])\s*(?:(?:you're|that's|it's|everything's) )?(?:all set|todo listo)[.!]*\s*$/;
+// "Listo, Ada: nos vemos el martes" reads as done, over several clauses.
+const DONE = /^listo\b(?!.*\b(?:no|confirm\w*)\b)/;
+
+function claimsBooked(sentence: string): boolean {
+  const text = fold(sentence).replace(/[’‘]/g, "'");
+  if (BARE_DONE.test(text) && !CONDITION.test(text)) return true;
+  return (
+    NAMES_CALL.test(text) &&
+    (DONE.test(text) || claims(sentence, BOOKED_CLAIMS))
+  );
+}
 
 function claimsHold(sentence: string): boolean {
-  return fold(sentence)
-    .replace(/[’‘]/g, "'")
-    .split(CLAUSE)
-    .some(
-      (clause) =>
-        !HOLD_NEGATION.test(clause) &&
-        HOLD_CLAIMS.some((claim) => claim.test(clause)),
-    );
+  return claims(sentence, HOLD_CLAIMS);
+}
+
+function claims(sentence: string, patterns: readonly Claim[]): boolean {
+  const text = fold(sentence).replace(/[’‘]/g, "'");
+  let from = 0;
+  return text.split(CLAUSE).some((clause) => {
+    const at = text.indexOf(clause, from);
+    from = at + clause.length;
+    if (HOLD_NEGATION.test(clause)) return false;
+    return patterns.some(({ pattern, passive }) => {
+      const found = pattern.exec(clause);
+      if (found === null) return false;
+      return !passive || !CONDITION.test(text.slice(0, at + found.index));
+    });
+  });
+}
+
+// What replaces a claim that a time is held: nothing when the reply already
+// says as much, and no button unless a read-back shows one.
+function holdFallback(
+  language: Locale,
+  previous: string,
+  readBack: boolean,
+): string {
+  const said = fold(previous);
+  if (SAID_NOTHING_HELD.test(said)) return '';
+  if (!readBack) return NOTHING_HELD[language];
+  return BUTTONS.some((label) => said.includes(label))
+    ? ''
+    : HOLD_FALLBACK[language];
 }
 
 // Webmail domains a typo hint may name ("did you mean gmail.com?").
@@ -514,6 +632,10 @@ type GuardOptions = {
   // Set while booking is published: whether the server held a time in this
   // conversation. Until it has, any claim that a time is held is replaced.
   held?: boolean;
+  // A read-back with its hold button is on screen, or this turn shows one.
+  readBack?: boolean;
+  // The held time still waits for the visitor's Confirm in the email.
+  pending?: boolean;
 };
 
 const YES_OPENER =
@@ -547,6 +669,8 @@ export function guardSentence(
     allowedEmails,
     allowedDomains,
     held,
+    readBack = false,
+    pending = false,
   } = options;
   const clean = stripMarkup(normalise(sentence));
   const tail = trailing(clean);
@@ -585,8 +709,16 @@ export function guardSentence(
   ) {
     return { text: `${facts.unlisted.answer}${tail}`, guard: 'claim' };
   }
+  if (held === true && pending && claimsBooked(clean)) {
+    const said = previous.includes(HELD_NOTICE[language]);
+    return {
+      text: said ? '' : `${HELD_NOTICE[language]}${tail}`,
+      guard: 'held',
+    };
+  }
   if (held === false && claimsHold(clean)) {
-    return { text: `${HOLD_FALLBACK[language]}${tail}`, guard: 'held' };
+    const line = holdFallback(language, previous, readBack);
+    return { text: line === '' ? '' : `${line}${tail}`, guard: 'held' };
   }
   const shown = normalise(previous);
   const before = shown.slice(-PREVIOUS_CHARS);

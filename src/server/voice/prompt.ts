@@ -132,6 +132,6 @@ export async function voicePrompt(
     locale,
     featuresOf(site),
     toolNames,
-    await buildKnowledge(locale, site),
+    await buildKnowledge(locale, site, 'voice'),
   );
 }

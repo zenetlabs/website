@@ -21,10 +21,15 @@ export function uniqueEmail(label: string): string {
   return `${label}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
-export async function attemptsFor(email: string): Promise<FakeEmail[]> {
+export async function allAttempts(): Promise<FakeEmail[]> {
   const response = await fetch(`${FAKES}/__attempts`);
-  const all = z.array(emailSchema).parse(await response.json());
-  return all.filter((entry) => entry.to === email || entry.replyTo === email);
+  return z.array(emailSchema).parse(await response.json());
+}
+
+export async function attemptsFor(email: string): Promise<FakeEmail[]> {
+  return (await allAttempts()).filter(
+    (entry) => entry.to === email || entry.replyTo === email,
+  );
 }
 
 export async function sentFor(email: string): Promise<FakeEmail[]> {

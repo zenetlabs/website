@@ -660,7 +660,10 @@ describe('open_contact_form in chat', () => {
       await run(tools, 'open_contact_form', {
         message: '  We run Xero\u200b and Shopify.\u00a0Sync orders.  ',
       }),
-    ).toEqual({ status: 'shown' });
+    ).toEqual({
+      status: 'shown',
+      note: expect.stringContaining('no send button'),
+    });
     expect(drafts).toEqual(['We run Xero and Shopify. Sync orders.']);
     expect(navigated).toEqual([]);
   });

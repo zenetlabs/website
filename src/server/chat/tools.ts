@@ -35,6 +35,18 @@ const CHAT_BOOK_DESCRIPTION: Record<Locale, string> = {
   es: 'Muestra al visitante una llamada gratuita de 30 minutos en una hora devuelta por check_availability, con su nombre y su email, bajo el botón de reserva de la web. Nunca guarda una hora.',
 };
 
+// The chat shows a card with a link; other surfaces fill the form in place,
+// so the registry's description does not fit here.
+const CHAT_DRAFT_DESCRIPTION: Record<Locale, string> = {
+  en: 'Shows a card under your reply with a draft message to Zenet Labs, written from what the visitor told you, and a link to the contact page with it filled in. There the visitor adds their name and email and sends it. Nothing is sent from the chat.',
+  es: 'Muestra debajo de tu respuesta una tarjeta con un borrador de mensaje para Zenet Labs, escrito a partir de lo que te ha contado el visitante, y un enlace a la página de contacto con el mensaje ya escrito. Allí añade su nombre y su email y lo envía. Desde el chat no se envía nada.',
+};
+
+const DRAFT_NOTE: Record<Locale, string> = {
+  en: 'A card with the draft is under your reply. Its link opens the contact page with the message filled in; the visitor adds their name and email there and sends it (on the contact page itself, they paste it into the form). Nothing is sent yet, and the card has no send button.',
+  es: 'Debajo de tu respuesta hay una tarjeta con el borrador. Su enlace abre la página de contacto con el mensaje ya escrito; allí el visitante añade su nombre y su email y lo envía (si ya está en la página de contacto, lo pega en el formulario). Aún no se ha enviado nada y la tarjeta no tiene botón de enviar.',
+};
+
 const DETAIL_DESCRIPTIONS: Record<
   Locale,
   { name: string; email: string; company: string }
@@ -531,17 +543,17 @@ const NOTES: Record<Locale, { details: string; email: string; held: string }> =
   {
     en: {
       details:
-        'Ask for their full name and email in one message, then call book_meeting with them. The card opens only when they ask for a form.',
+        'Ask for their full name and email in one message, then call book_meeting with them. The card opens only when they ask for a form. Nothing is shown yet and there is no button: do not mention one.',
       email:
         'Use the email exactly as the visitor typed it. If it looks mistyped, ask them to write it again; never correct or invent it.',
-      held: 'A time is already held from this conversation. They confirm it from the email; to change it they use the booking page (navigate to book) or write to hello@zenetlabs.com.',
+      held: 'A time is already held from this conversation. It is not booked until they press Confirm in our email within 30 minutes. Never offer to move it, and that link cannot change the time: to change it they do not confirm it, wait the 30 minutes until the hold lapses and pick another time on the booking page (navigate to book). If they already confirmed it, they write to hello@zenetlabs.com.',
     },
     es: {
       details:
-        'Pídele en un mensaje su nombre completo y su email y después llama a book_meeting con ellos. La tarjeta solo se abre si pide un formulario.',
+        'Pídele en un mensaje su nombre completo y su email y después llama a book_meeting con ellos. La tarjeta solo se abre si pide un formulario. Todavía no se muestra nada ni hay botón: no menciones ninguno.',
       email:
         'Usa el email exactamente como lo escribió el visitante. Si parece mal escrito, pídele que lo vuelva a escribir; no lo corrijas ni lo inventes nunca.',
-      held: 'Ya hay una hora guardada desde esta conversación. La confirma desde el correo; para cambiarla usa la página de reservas (navigate a book) o escribe a hello@zenetlabs.com.',
+      held: 'Ya hay una hora guardada desde esta conversación. No está reservada hasta que pulse Confirmar en nuestro correo en los próximos 30 minutos. No te ofrezcas nunca a moverla, y ese enlace no sirve para cambiar la hora: para cambiarla, que no la confirme, espere los 30 minutos hasta que se libere y elija otra en la página de reservas (navigate a book). Si ya la ha confirmado, que escriba a hello@zenetlabs.com.',
     },
   };
 
@@ -635,9 +647,9 @@ function navigateTool(def: ClientTool, ctx: ChatToolContext): ChatTool {
 
 // The model only drafts: a card under the reply carries the message to the
 // contact form, where the visitor reviews it and sends it themselves.
-function contactDraftTool(def: ClientTool, ctx: ChatToolContext): ChatTool {
+function contactDraftTool(ctx: ChatToolContext): ChatTool {
   return {
-    description: def.description[ctx.locale],
+    description: CHAT_DRAFT_DESCRIPTION[ctx.locale],
     inputSchema: openContactFormInput.omit({ locale: true }),
     execute: (input) => {
       const parsed = openContactFormInput.safeParse({
@@ -646,7 +658,12 @@ function contactDraftTool(def: ClientTool, ctx: ChatToolContext): ChatTool {
       });
       if (!parsed.success) return { status: 'invalid_input' };
       const outcome = ctx.onContactDraft(parsed.data.message);
-      return { status: outcome === 'dropped' ? 'not_shown' : outcome };
+      if (outcome !== 'shown') {
+        return {
+          status: outcome === 'dropped' ? 'not_shown' : outcome,
+        };
+      }
+      return { status: outcome, note: DRAFT_NOTE[ctx.language ?? ctx.locale] };
     },
   };
 }
@@ -659,7 +676,7 @@ function toolFor(
   if (def.name === 'book_meeting') return bookingTool(ctx, availability);
   if (def.clientOnly) {
     return def.opens === 'contactForm'
-      ? contactDraftTool(def, ctx)
+      ? contactDraftTool(ctx)
       : navigateTool(def, ctx);
   }
   return {

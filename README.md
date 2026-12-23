@@ -12,7 +12,7 @@ Node 24 and the pnpm version pinned in `package.json` are required.
 
 ### Local secrets (one time)
 
-The Worker binds five Secrets Store secrets (Turnstile, Resend, the Google calendar bundle, the ElevenLabs tool secret and the ElevenLabs API key). Locally they resolve to dummy values; this creates no remote data. The commands, with the store id from `wrangler.jsonc`, are in [`.github/actions/local-secrets/action.yml`](.github/actions/local-secrets/action.yml) (the same ones CI runs); [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6 explains each secret.
+The Worker binds five Secrets Store secrets (Turnstile, Resend, the Google calendar bundle, the ElevenLabs tool secret and the ElevenLabs API key). Locally they resolve to dummy values; this creates no remote data. `node scripts/local-secrets.mjs` creates the missing ones (CI runs the same script); [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6 explains each secret.
 
 ## Develop
 

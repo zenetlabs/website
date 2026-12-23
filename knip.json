@@ -3,6 +3,7 @@
   "entry": [
     "src/routes/**/*.{ts,tsx}",
     "e2e/**/*.e2e.ts",
+    "e2e/**/*.check.ts",
     "site.config.ts",
     "scripts/lhci-server.mjs",
     "scripts/og-images.mjs"

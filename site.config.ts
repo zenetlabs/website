@@ -202,13 +202,41 @@ export function serverConfig(
   if (!env) return localServer;
   if (env !== 'production') throw new Error(`Unknown CLOUDFLARE_ENV: ${env}`);
   if (!chatModel) return productionServer;
-  if (!isChatModel(chatModel)) {
-    throw new Error(
-      `Unknown CHAT_MODEL: ${chatModel} (one of ${CHAT_MODELS.join(', ')})`,
-    );
-  }
   return {
     ...productionServer,
-    assistant: { ...productionServer.assistant, model: chatModel },
+    assistant: {
+      ...productionServer.assistant,
+      model: chatModelNamed(chatModel),
+    },
+  };
+}
+
+function chatModelNamed(value: string): ChatModelId {
+  if (!isChatModel(value)) {
+    throw new Error(
+      `Unknown CHAT_MODEL: ${value} (one of ${CHAT_MODELS.join(', ')})`,
+    );
+  }
+  return value;
+}
+
+// The local state of an `ASSISTANT_CHECK=1` build: throwaway D1 and secrets.
+export const ASSISTANT_CHECK_STATE = '.wrangler/assistant-check';
+
+// A local build on the real model: everything else stays local (fakes, testing
+// keys, caps).
+export function assistantCheckServerConfig({
+  chatModel,
+}: {
+  chatModel?: string | undefined;
+} = {}): ServerConfig {
+  return {
+    ...localServer,
+    assistant: {
+      ...localServer.assistant,
+      model: chatModel
+        ? chatModelNamed(chatModel)
+        : productionServer.assistant.model,
+    },
   };
 }

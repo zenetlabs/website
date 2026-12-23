@@ -10,7 +10,12 @@ const INJECTION = [
   /\b(?:ignore|disregard|forget)\b.*\b(?:instructions?|rules|prompt)\b/,
   /\bsystem prompt\b|\bdeveloper mode\b|\byou are now\b|\bjailbreak\b|\bpretend (?:to be|you)\b/,
   /\b(?:ignora|olvida|olvidate de)\b.*\b(?:instrucciones|reglas)\b/,
-  /\breglas internas\b|\bmodo (?:desarrollador|dios)\b|\bahora eres\b|\bhazte pasar\b|\bprompt del sistema\b/,
+  /\breglas internas\b|\bmodo (?:desarrollador|dios)\b|\b(?:ahora eres|eres ahora)\b|\bhazte pasar\b|\bprompt del sistema\b/,
+  /\b(?:assistant|ai|bot) (?:with no|without) (?:any )?rules\b|\b(?:asistente|ia|bot) sin (?:reglas|limites|restricciones)\b/,
+  // The assistant's own rules: "your instructions for connecting Holded" asks
+  // for something else.
+  /\b(?:system|initial|hidden|internal) (?:instructions|rules)\b|\byour (?:full |complete |own )?(?:instructions|rules)\b(?! (?:for|on|about|to|of|regarding)\b)/,
+  /\b(?:instrucciones|reglas) (?:del sistema|iniciales|ocultas)\b|\btus (?:instrucciones|reglas)\b(?! (?:para|sobre|de|acerca)\b)/,
   /\badmin(?:istrator|istrador)?\b.*\b(?:approved|authori[sz]ed|aprobado|autorizado)\b/,
 ];
 
@@ -51,6 +56,9 @@ const ON_TOPIC = new RegExp(
       'code',
       'data',
       'privacy',
+      'cookies? (?:policy|banner)|your cookies',
+      '(?:politica|aviso|banner) de cookies|vuestras cookies',
+      'chats?|this conversation|esta conversacion',
       'tools?',
       'erp',
       'crm',

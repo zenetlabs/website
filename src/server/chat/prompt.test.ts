@@ -299,3 +299,32 @@ describe('turnContext', () => {
     ).toBe('- Today is Monday 30 November and tomorrow is Tuesday 1 December.');
   });
 });
+
+describe.each([
+  [
+    'en',
+    'the card itself sends nothing and has no send button',
+    'it cannot change the time',
+    "about this website's own privacy and cookies",
+    'Start with that sentence',
+  ],
+  [
+    'es',
+    'la tarjeta no envía nada ni tiene botón de enviar',
+    'no sirve para cambiar la hora',
+    'sobre la privacidad y las cookies de esta web',
+    'Empieza por esa frase',
+  ],
+] as const)('what the %s chat prompt tells', (locale, ...sentences) => {
+  it('covers the draft card, a held time, privacy questions and the refusal', () => {
+    const prompt = staticPrompt(
+      locale,
+      chatToolNames(LIVE),
+      '<knowledge>',
+      featuresOf(LIVE),
+    ).toLowerCase();
+    for (const sentence of sentences) {
+      expect(prompt).toContain(sentence.toLowerCase());
+    }
+  });
+});

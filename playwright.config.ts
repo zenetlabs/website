@@ -1,5 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type PlaywrightTestProject } from '@playwright/test';
 import { rejectedConsent } from './e2e/consent-seed';
+import { isRecord } from './src/lib/is-record';
 
 const visualProject: PlaywrightTestProject = {
   name: 'visual',
@@ -8,6 +10,18 @@ const visualProject: PlaywrightTestProject = {
 };
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:4173';
+
+// The preview serves whatever is in dist/: a build with the AI binding would
+// send e2e's chat turns to Workers AI.
+const BUILT = 'dist/server/wrangler.json';
+if (!process.env.PLAYWRIGHT_BASE_URL && existsSync(BUILT)) {
+  const built: unknown = JSON.parse(readFileSync(BUILT, 'utf8'));
+  if (isRecord(built) && isRecord(built.ai)) {
+    throw new Error(
+      'dist/ holds a build with the AI binding (production or assistant check): run pnpm build first',
+    );
+  }
+}
 
 export default defineConfig({
   testDir: './e2e',
