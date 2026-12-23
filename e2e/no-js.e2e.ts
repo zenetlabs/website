@@ -79,7 +79,10 @@ for (const { path } of HOMES) {
         };
       };
       return {
-        animations: document.getAnimations().length,
+        // Keyframes only: a link's colour can still be in transition at first paint.
+        animations: document
+          .getAnimations()
+          .filter((animation) => animation instanceof CSSAnimation).length,
         desk: read('[data-desk]'),
         node: read('.sb-node[data-tile="gmail"]'),
         caption: read('.sb-job'),
