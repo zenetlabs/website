@@ -124,8 +124,7 @@ async function claim(
 }
 
 export type ToolClaim =
-  | { status: 'ok' | 'limit'; session: VoiceSession }
-  | { status: 'session' };
+  { status: 'ok' | 'limit'; session: VoiceSession } | { status: 'session' };
 
 // One atomic UPDATE per call: the session must exist, be recent and have tool
 // calls left, and carry the conversation it was bound to by its first call. A

@@ -21,8 +21,7 @@ const EVENT_TEXT: Record<Locale, { summary: string; description: string }> = {
 };
 
 export type CalendarResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; code: string };
+  { ok: true; value: T } | { ok: false; code: string };
 
 // unknown: the insert response was lost and the follow-up read failed too, so the
 // event may exist. Never treat that as "nothing was created".

@@ -42,6 +42,9 @@ export async function loadVoiceSdk(): Promise<VoiceSdk> {
       const conversation = await VoiceConversation.startSession({
         conversationToken: token,
         connectionType: 'webrtc',
+        // The default waits up to 30 s with the microphone on, and End cannot
+        // stop a session that has not resolved yet.
+        webRtc: { waitForAgent: false },
         dynamicVariables: { [VOICE_SESSION_VARIABLE]: sessionId },
         clientTools: tools,
         onConnect: () => events.onConnect(),

@@ -62,8 +62,7 @@ function visitor(
 }
 
 type Built =
-  | { message: OutgoingEmail; confirmHash: string | null }
-  | { dead: string };
+  { message: OutgoingEmail; confirmHash: string | null } | { dead: string };
 
 // The message for this row, or the reason it can no longer be sent. A verify
 // email's link is derived from its own id, so a retry sends the same link.

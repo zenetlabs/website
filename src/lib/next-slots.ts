@@ -4,9 +4,7 @@ import type { ReadySlots } from '@/lib/next-slots-load';
 import { MINUTE_MS } from '@/lib/time';
 
 export type NextSlots =
-  | { status: 'waiting' }
-  | { status: 'failed' }
-  | ReadySlots;
+  { status: 'waiting' } | { status: 'failed' } | ReadySlots;
 
 const WAITING: NextSlots = { status: 'waiting' };
 const FAILED: NextSlots = { status: 'failed' };

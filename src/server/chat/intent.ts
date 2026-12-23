@@ -115,11 +115,7 @@ export function messageIntent(message: string): Intent {
 
 // The FAQ entries whose answer must not be paraphrased into its opposite.
 export type GroundedFaq =
-  | 'ownership'
-  | 'privacy'
-  | 'models'
-  | 'where'
-  | 'mistakes';
+  'ownership' | 'privacy' | 'models' | 'where' | 'mistakes';
 
 // Oversight and agent-mistake questions. An agent must be the subject of a
 // mistake ("I made a mistake" is the visitor's own), and a person checking

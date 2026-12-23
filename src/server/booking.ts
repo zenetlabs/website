@@ -149,8 +149,7 @@ async function connect(
 }
 
 export type CalendarReady =
-  | { ok: true; access: CalendarAccess; calendarId: string }
-  | Unavailable;
+  { ok: true; access: CalendarAccess; calendarId: string } | Unavailable;
 
 // The calendar of a booking that already exists (the owner's cancel, the
 // 24-month purge): those must work even while new bookings are switched off.
@@ -206,8 +205,7 @@ function busyFor(
 }
 
 type Snapshot =
-  | { ok: true; ready: Ready; busy: Interval[]; booked: Slot[] }
-  | Unavailable;
+  { ok: true; ready: Ready; busy: Interval[]; booked: Slot[] } | Unavailable;
 
 // `exclude`: the booking being confirmed, which must not block its own slot.
 // `resolved`: the request's target when the caller already has it.
@@ -305,11 +303,7 @@ export async function pageSlots(
 }
 
 export type Rejection =
-  | 'invalid_slot'
-  | 'slot_taken'
-  | 'day_full'
-  | 'limit'
-  | 'email_not_accepted';
+  'invalid_slot' | 'slot_taken' | 'day_full' | 'limit' | 'email_not_accepted';
 
 export type BookResult =
   | {

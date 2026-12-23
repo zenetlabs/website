@@ -34,8 +34,7 @@ export function isTestContext(
 }
 
 export type RunResult =
-  | { ok: true; result: unknown }
-  | { ok: false; issues: Issue[] };
+  { ok: true; result: unknown } | { ok: false; issues: Issue[] };
 
 export const AGENT_SURFACES = ['webmcp', 'chat', 'voice'] as const;
 export type AgentSurface = (typeof AGENT_SURFACES)[number];

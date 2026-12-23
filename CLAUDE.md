@@ -61,7 +61,7 @@ Decisions go through AskUserQuestion (recommended option first).
 - The default Playwright project must stay without `modelContext`; the `chromium-webmcp` project runs `webmcp-real.e2e.ts` with `--enable-blink-features=WebMCP`. A WebMCP `execute` never throws: return the tool envelope.
 - `pnpm e2e` serves whatever is in `dist/` (and refuses one with an `AI` binding) and reuses any server already on :4173: after a `CLOUDFLARE_ENV=production pnpm build`, run `pnpm build` again and stop stale previews first (the real Turnstile key fails locally).
 - A missing input is `null` plus `// TODO(albert)`, never a placeholder string. The placeholder test greps the rendered site.
-- `pnpm-workspace.yaml` pins `undici` for `@ai-sdk/provider-utils` (the `ai` package pulls a version CI's `pnpm audit --prod --audit-level=high` rejects); re-check it when bumping `ai`. After any version bump run `pnpm dedupe`. wrangler can exit 0 without deploying — the deploy action greps for confirmation.
+- `@cloudflare/vite-plugin` stays on 1.x (2.x drops Wrangler config files) and its `wrangler` and `miniflare` versions set the other Cloudflare packages'. After any version bump run `pnpm dedupe`. wrangler can exit 0 without deploying — the deploy action greps for confirmation.
 
 ## Checks (local is allowed here; CI is the source of truth)
 `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e && pnpm knip && pnpm run doctor`

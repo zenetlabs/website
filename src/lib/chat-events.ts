@@ -124,8 +124,7 @@ type HoldRefusal =
   | 'error';
 
 export type HoldOutcome =
-  | { kind: 'held'; repeated: boolean }
-  | { kind: HoldRefusal };
+  { kind: 'held'; repeated: boolean } | { kind: HoldRefusal };
 
 const REJECTED: Record<string, HoldRefusal> = {
   slot_taken: 'taken',

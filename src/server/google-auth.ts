@@ -31,8 +31,7 @@ const inflight = new Map<
 const failures = new Map<string, { at: number; code: string }>();
 
 export type TokenResult =
-  | { ok: true; token: string }
-  | { ok: false; code: string };
+  { ok: true; token: string } | { ok: false; code: string };
 
 type TokenRequest = {
   credentials: CalendarCredentials;

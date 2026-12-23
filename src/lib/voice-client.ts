@@ -31,8 +31,7 @@ type Minted = {
 };
 
 export type MintResult =
-  | ({ ok: true } & Minted)
-  | { ok: false; error: VoiceError };
+  ({ ok: true } & Minted) | { ok: false; error: VoiceError };
 
 const UNAVAILABLE: MintResult = { ok: false, error: 'unavailable' };
 

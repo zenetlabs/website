@@ -3,12 +3,7 @@ import type { SURFACE_ACTION, Surface } from '@/lib/booking-surfaces';
 import type { ProjectType } from '@/lib/calculator-answers';
 
 export type LeadMethod =
-  | 'form'
-  | 'chat'
-  | 'voice'
-  | 'calculator'
-  | 'booking'
-  | 'webmcp';
+  'form' | 'chat' | 'voice' | 'calculator' | 'booking' | 'webmcp';
 
 export type CtaId =
   | 'header'
@@ -33,10 +28,7 @@ export type CtaId =
 export type ChatEntry = 'launcher' | 'desk' | 'close';
 
 export type ChallengeAction =
-  | 'chat'
-  | 'voice'
-  | 'lead'
-  | (typeof SURFACE_ACTION)[Surface];
+  'chat' | 'voice' | 'lead' | (typeof SURFACE_ACTION)[Surface];
 export type ChallengeCode =
   | `${number}`
   | 'unsupported'

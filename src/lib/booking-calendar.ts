@@ -38,12 +38,7 @@ export type BookAvailability =
 
 // off: a day with no calls in the owner's week (as the visitor's zone sees it).
 export type ClosedReason =
-  | 'past'
-  | 'soon'
-  | 'off'
-  | 'holiday'
-  | 'full'
-  | 'beyond';
+  'past' | 'soon' | 'off' | 'holiday' | 'full' | 'beyond';
 
 export type CalendarCell = LocalDate & {
   date: string;

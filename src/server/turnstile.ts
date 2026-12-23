@@ -21,12 +21,7 @@ const siteverifySchema = z.object({
 type Verdict = z.infer<typeof siteverifySchema>;
 
 export type TurnstileRejection =
-  | 'action'
-  | 'hostname'
-  | 'age'
-  | 'duplicate'
-  | 'invalid'
-  | 'network';
+  'action' | 'hostname' | 'age' | 'duplicate' | 'invalid' | 'network';
 
 export type TurnstileCheck = {
   token: string;
