@@ -185,7 +185,7 @@ describe('assistant check server config', () => {
     ).toThrow(/Unknown CHAT_MODEL/);
   });
 
-  it('keeps everything else local: fakes, testing keys, caps, no gateway', () => {
+  it('keeps everything else local: fakes, testing keys, caps, the default gateway', () => {
     const local = serverConfig(undefined);
     const check = assistantCheckServerConfig();
     expect({

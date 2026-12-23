@@ -6,5 +6,11 @@
     "test/apply-migrations.ts",
     "test/workers-env.d.ts"
   ],
-  "exclude": ["node_modules", "dist", ".output", ".tanstack", ".wrangler"]
+  "exclude": [
+    "node_modules",
+    ".cloudflare",
+    ".output",
+    ".tanstack",
+    ".wrangler"
+  ]
 }

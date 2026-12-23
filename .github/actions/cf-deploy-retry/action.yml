@@ -1,0 +1,34 @@
+name: "Cloudflare deploy (retry on CF rate-limit / startup validation)"
+description: >
+  Deploy the prebuilt Worker in .cloudflare/output with the locally pinned cf.
+  Retries on a Cloudflare API rate limit (code 971 / HTTP 429) and on
+  startup-time CPU validation (code 10021 with CPU-limit wording), each against
+  its own bounded budget. Any other failure fails fast. A zero exit without a
+  deploy confirmation is a failure.
+
+inputs:
+  working-directory:
+    description: "Directory holding the build output and the pinned cf in node_modules"
+    required: true
+  api-token:
+    description: "Cloudflare API token (cf reads CLOUDFLARE_API_TOKEN)"
+    required: true
+  max-startup-attempts:
+    description: "Max attempts for startup validation (10021, CPU-limit wording) failures"
+    required: false
+    default: "4"
+  startup-backoff-seconds:
+    description: "Fixed delay between startup-validation retries, in seconds"
+    required: false
+    default: "15"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.api-token }}
+        MAX_STARTUP_ATTEMPTS: ${{ inputs.max-startup-attempts }}
+        STARTUP_BACKOFF_SECONDS: ${{ inputs.startup-backoff-seconds }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"

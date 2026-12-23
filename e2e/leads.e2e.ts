@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { CLIENT_DIR } from './build-output';
 import { attemptsFor, failFor, NOTIFY_TO, sentFor, uniqueEmail } from './fakes';
 import { test } from './fixtures';
 import { gotoHydrated } from './helpers';
@@ -150,7 +151,6 @@ test('failed sends are retried by the cron with the same idempotency keys', asyn
 });
 
 test('the client bundle never contains server-only addresses or hosts', () => {
-  const root = join(process.cwd(), 'dist', 'client');
   const forbidden = [
     NOTIFY_TO,
     '127.0.0.1:4175',
@@ -158,7 +158,10 @@ test('the client bundle never contains server-only addresses or hosts', () => {
     'cloudflareaccess.com',
     'admin@zenetlabs.com',
   ];
-  const files = readdirSync(root, { recursive: true, withFileTypes: true })
+  const files = readdirSync(CLIENT_DIR, {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))
     .map((entry) => join(entry.parentPath, entry.name));
   expect(files.length).toBeGreaterThan(0);

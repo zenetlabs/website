@@ -1,28 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { ALIAS_HOSTS, SITE_HOST } from '@/lib/redirects';
+import { workerFor } from '../../cloudflare.config';
 
-const wranglerSchema = z.object({
-  env: z.object({
-    production: z.object({
-      routes: z.array(
-        z.object({ pattern: z.string(), custom_domain: z.boolean() }),
+describe('cloudflare.config.ts production domains', () => {
+  it('are exactly the site host and its aliases, as custom domains', () => {
+    const worker = workerFor('production');
+    expect(worker).toHaveProperty(
+      'domains',
+      expect.toSatisfy(
+        (domains) =>
+          Array.isArray(domains) &&
+          domains.toSorted().join() ===
+            [SITE_HOST, ...ALIAS_HOSTS].toSorted().join(),
       ),
-    }),
-  }),
-});
-
-describe('wrangler.jsonc production routes', () => {
-  it('serve exactly the site host and its aliases as custom domains', () => {
-    const source = readFileSync('wrangler.jsonc', 'utf8')
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .join('\n');
-    const { routes } = wranglerSchema.parse(JSON.parse(source)).env.production;
-    expect(new Set(routes.map((route) => route.pattern))).toEqual(
-      new Set([SITE_HOST, ...ALIAS_HOSTS]),
     );
-    expect(routes.every((route) => route.custom_domain)).toBe(true);
   });
 });

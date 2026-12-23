@@ -1,10 +1,12 @@
 // Seeds the LOCAL Secrets Store with the dummy values the built Worker needs
 // under preview, creating only what is missing. Used by CI and the assistant
-// check. Usage:
+// check. cf has no local Secrets Store command, so this uses wrangler.
+// Usage:
 //   node scripts/local-secrets.mjs [--persist-to <dir>]
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { experimental_readRawConfig } from 'wrangler';
+import { parseArgs } from 'node:util';
+import { workerFor } from '../cloudflare.config.ts';
 
 const DUMMIES = {
   // Cloudflare's always-pass Turnstile testing secret
@@ -14,10 +16,11 @@ const DUMMIES = {
   ZENETLABS_PROD_ELEVENLABS_API_KEY: 'local-elevenlabs-key',
 };
 
-const options = process.argv.slice(2);
-const { rawConfig } = experimental_readRawConfig({ config: 'wrangler.jsonc' });
-const storeId = rawConfig.secrets_store_secrets?.[0]?.store_id;
-if (!storeId) throw new Error('no Secrets Store id in wrangler.jsonc');
+const { values } = parseArgs({
+  options: { 'persist-to': { type: 'string', default: '.cloudflare/state' } },
+});
+const options = ['--persist-to', values['persist-to']];
+const { storeId } = workerFor(undefined).env.RESEND_API_KEY;
 
 function wrangler(...args) {
   return execFileSync('pnpm', ['exec', 'wrangler', ...args, ...options], {

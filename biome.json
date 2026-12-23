@@ -7,7 +7,7 @@
       "!pnpm-lock.yaml",
       "!**/routeTree.gen.ts",
       "!elevenlabs/*.generated.json",
-      "!**/dist/**/*",
+      "!**/.cloudflare/**/*",
       "!**/.wrangler/**/*",
       "!**/.tanstack/**/*",
       "!**/playwright-report/**/*",

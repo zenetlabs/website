@@ -74,7 +74,7 @@ git grep -n 'TODO(albert)' -- . ':!*.test.*' ':!*.md'
 
 - `site.config.ts:42` set true after reviewing src/content/pricing-rules.ts
 - `site.config.ts:157` confirm the lead notification address
-- `site.config.ts:179` AI Gateway name (docs/ai-assistant.md "AI Gateway"); null calls Workers AI directly
+- `site.config.ts:185` name of an AI Gateway of our own (docs/ai-assistant.md "Model, AI Gateway and budget"); null uses the account's `default` one
 - `site.config.ts:187` the most voice calls a UTC day can start, previews included, across both locales. At most 30 x 5 minutes = 150 minutes a day: about US$12 a day at US$...
 
 ### Calculator pricing rules (43)

@@ -63,15 +63,19 @@ jobs:
     name: Build (production)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      OUT: .cloudflare/output/v1/workers/default
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-hosted
       - run: CLOUDFLARE_ENV=production pnpm build
+      - name: The build output is the production Worker
+        run: node scripts/check-production-build.mjs
       - name: Analytics loads only lazily
         run: |
-          hits=$(grep -rl googletagmanager dist/client || true)
+          hits=$(grep -rl googletagmanager $OUT/assets || true)
           if [ -z "$hits" ]; then
             echo "::error::No client chunk loads the Google tag (ga4Id must be set in production)"
             exit 1
@@ -81,33 +85,32 @@ jobs:
             grep -v '/assets/analytics-' <<<"$hits"
             exit 1
           fi
-          static=$(grep -rlE "(from|import) ?[\"\`']\./analytics-" dist/client | grep -v '/assets/consent-ui-' || true)
+          static=$(grep -rlE "(from|import) ?[\"\`']\./analytics-" $OUT/assets | grep -v '/assets/consent-ui-' || true)
           if [ -n "$static" ]; then
             echo "::error::A client chunk other than the lazy consent-ui chunk statically imports the analytics chunk"
             echo "$static"
             exit 1
           fi
-      - name: The production build ships the assistant binding and no scripted model
+      - name: The production build ships no scripted model
         run: |
-          if grep -rq FAKE_ASSISTANT_SENTINEL dist/server; then
+          if grep -rq FAKE_ASSISTANT_SENTINEL $OUT/bundle; then
             echo "::error::The scripted chat model reached the production server bundle (assistant.model must not be 'fake')"
             exit 1
           fi
-          node -e "const c=require('./dist/server/wrangler.json'); if (c.ai?.binding!=='AI' || !c.ratelimits?.some((r)=>r.name==='CHAT_LIMITER')) { console.error('::error::dist/server/wrangler.json lacks the AI binding or CHAT_LIMITER'); process.exit(1); }"
       - name: The disposable-domain list stays on the server
         run: |
-          if grep -rq mailinator dist/client; then
-            echo "::error::The disposable-domain list reached dist/client (it must load only from the booking request path)"
+          if grep -rq mailinator $OUT/assets; then
+            echo "::error::The disposable-domain list reached the client assets (it must load only from the booking request path)"
             exit 1
           fi
-          if ! grep -rlq mailinator dist/server/assets; then
+          if ! grep -rlq mailinator $OUT/bundle/assets; then
             echo "::error::The disposable-domain list is missing from the server build"
             exit 1
           fi
       - name: Route tree is committed
         run: git diff --exit-code src/routeTree.gen.ts
       - name: Validate the deploy config
-        run: pnpm exec wrangler deploy --dry-run --config dist/server/wrangler.json
+        run: pnpm exec cf deploy --prebuilt --dry-run
 
   browser:
     name: Browser (e2e)

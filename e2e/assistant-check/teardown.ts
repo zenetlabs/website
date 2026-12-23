@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ASSISTANT_CHECK_STATE } from '../../site.config';
+import { BUILD_OUTPUT } from '../build-output';
 import { loadReport, runDir } from './modules';
 
 const read = (file: string) =>
@@ -47,6 +48,6 @@ export default async function teardown() {
     }
   } finally {
     rmSync(ASSISTANT_CHECK_STATE, { recursive: true, force: true });
-    rmSync('dist', { recursive: true, force: true });
+    rmSync(BUILD_OUTPUT, { recursive: true, force: true });
   }
 }

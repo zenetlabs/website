@@ -1,44 +1,55 @@
+import { CloudflareAIError, createAI } from 'agents/models/ai-sdk';
 import {
   type LanguageModel,
   type LanguageModelMiddleware,
   wrapLanguageModel,
 } from 'ai';
-import { createWorkersAI } from 'workers-ai-provider';
+import { isRecord } from '@/lib/is-record';
 import { noop } from '@/lib/time';
+import { forcedCallMiddleware } from '@/server/chat/forced-call';
 import { errorName } from '@/server/responses';
 import type { AssistantServerConfig, ChatModelId } from '../../../site.config';
 
 // Thinking is on by default for these models and bills inside the output budget,
-// so each candidate gets the switch it needs. glm takes it as a setting; the
-// candidates need reasoning_effort "none" per call, because the provider's
-// null (its only "off") is read by Workers AI as "high".
+// so each candidate gets the switch it needs: glm takes a template setting, the
+// reasoning candidates need `reasoning_effort: "none"`.
 function settingsFor(model: ChatModelId) {
   return model === '@cf/zai-org/glm-4.7-flash'
-    ? { chat_template_kwargs: { enable_thinking: false } }
+    ? { chatTemplateKwargs: { enable_thinking: false } }
     : {};
 }
 
-type CallOptions = {
-  temperature: number;
-  providerOptions?: Record<string, Record<string, string>>;
-};
+const REASONS_BY_DEFAULT = new Set<ChatModelId>([
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+  '@cf/thinkingmachines/inkling-2-small',
+]);
 
-const REASONING_OFF = {
-  'workers-ai': { reasoning_effort: 'none' },
-};
+// createAI has no way to say "none": its type stops at null, which it rewrites
+// to glm's template setting. The binding is the last place before Workers AI.
+function withReasoningOff(ai: Ai): Ai {
+  return new Proxy(ai, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (typeof value !== 'function') return value;
+      if (key !== 'run') return value.bind(target);
+      return (model: unknown, input: unknown, options: unknown) =>
+        Reflect.apply(value, target, [
+          model,
+          isRecord(input) ? { ...input, reasoning_effort: 'none' } : input,
+          options,
+        ]);
+    },
+  });
+}
+
+type CallOptions = { temperature: number };
 
 const CALL_OPTIONS: Record<ChatModelId, CallOptions> = {
   '@cf/zai-org/glm-4.7-flash': { temperature: 0.5 },
   '@cf/google/gemma-4-26b-a4b-it': { temperature: 0.2 },
   '@cf/meta/llama-4-scout-17b-16e-instruct': { temperature: 0.2 },
-  '@cf/deepseek-ai/deepseek-v4.1-flash-1017': {
-    temperature: 0.5,
-    providerOptions: REASONING_OFF,
-  },
-  '@cf/thinkingmachines/inkling-2-small': {
-    temperature: 0.5,
-    providerOptions: REASONING_OFF,
-  },
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017': { temperature: 0.5 },
+  '@cf/thinkingmachines/inkling-2-small': { temperature: 0.5 },
 };
 
 // What every streamText call of a turn sends for the model; the scripted model
@@ -46,6 +57,9 @@ const CALL_OPTIONS: Record<ChatModelId, CallOptions> = {
 export function chatCallOptions(model: ChatModelId | 'fake'): CallOptions {
   return model === 'fake' ? { temperature: 0 } : CALL_OPTIONS[model];
 }
+
+// The gateway Cloudflare creates on an account's first request through it.
+const DEFAULT_GATEWAY = 'default';
 
 // The model that answers a request the chosen one cannot.
 export const FALLBACK_MODEL = '@cf/zai-org/glm-4.7-flash';
@@ -63,11 +77,22 @@ const ANSWER_PARTS = new Set([
   'finish',
 ]);
 
+// The words of a failure, wherever createAI left them: a refused call carries
+// Workers AI's answer in the body, an error inside the stream is a bare object.
+function failureText(error: unknown): string {
+  if (error instanceof CloudflareAIError) {
+    return `${error.message} ${error.responseBody ?? ''}`;
+  }
+  if (error instanceof Error) return error.message;
+  return isRecord(error) ? JSON.stringify(error) : String(error);
+}
+
 // Workers AI's per-minute limit is error 3021 ("rate limiting: inference
 // request per min rate reached"); anything else is logged by its name.
 function fallbackReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return /\b3021\b|rate limit/i.test(message) ? 'rate_limit' : errorName(error);
+  return /\b3021\b|rate limit/i.test(failureText(error))
+    ? 'rate_limit'
+    : errorName(error);
 }
 
 type PartOf<S> = S extends ReadableStream<infer Part> ? Part : never;
@@ -84,17 +109,22 @@ type StreamingModel = {
 };
 
 // `served` hears which model answered each request, so the turn is billed at
-// that model's rates.
+// that model's rates. A request both models refuse is not reported: the AI SDK
+// may retry it, and the list has one entry per answered request.
 export function fallbackMiddleware(
   fallback: StreamingModel,
   served: (which: 'chosen' | 'fallback') => void = noop,
 ): LanguageModelMiddleware {
   return {
     wrapStream: async ({ doStream, params }) => {
-      const switchModel = (error: unknown) => {
+      const switchModel = async (error: unknown) => {
         console.warn('chat: model fallback', { reason: fallbackReason(error) });
+        const answer = await fallback.doStream({
+          ...params,
+          providerOptions: undefined,
+        });
         served('fallback');
-        return fallback.doStream({ ...params, providerOptions: undefined });
+        return answer;
       };
       let primary: Awaited<ReturnType<typeof doStream>>;
       try {
@@ -115,6 +145,15 @@ export function fallbackMiddleware(
         if (next.value.type === 'error') {
           void reader.cancel();
           return switchModel(next.value.error);
+        }
+        // createAI ends a stream cut before any answer this way.
+        if (
+          next.value.type === 'finish' &&
+          next.value.finishReason.unified === 'error'
+        ) {
+          return switchModel(
+            new Error(next.value.finishReason.raw ?? 'stream ended early'),
+          );
         }
         head.push(next.value);
         if (ANSWER_PARTS.has(next.value.type)) break;
@@ -153,33 +192,39 @@ export async function chatModel(
     return (await import('@/server/chat/fake-model')).fakeChatModel();
   }
   if (!ai || config.model === 'fake') return null;
-  const provider = createWorkersAI({
-    binding: ai,
-    ...(config.aiGatewayName
-      ? {
-          gateway: {
-            id: config.aiGatewayName,
-            skipCache: true,
-            collectLog: false,
-            metadata: { site: 'zenetlabs-web' },
-          },
-        }
-      : {}),
-  });
+  // Every request goes through an AI Gateway, which would store the
+  // conversation: collectLog and skipCache keep it out, for both models.
+  const providerOn = (binding: Ai) =>
+    createAI({
+      binding,
+      id: config.aiGatewayName ?? DEFAULT_GATEWAY,
+      skipCache: true,
+      collectLog: false,
+      metadata: { site: 'zenetlabs-web' },
+    });
   const model = config.model;
-  const chosen = provider(model, {
-    sessionAffinity: sessionId,
-    ...settingsFor(model),
-  });
-  if (model === FALLBACK_MODEL) return chosen;
-  const fallback = provider(FALLBACK_MODEL, {
+  const chosen = providerOn(
+    REASONS_BY_DEFAULT.has(model) ? withReasoningOff(ai) : ai,
+  )(model, { sessionAffinity: sessionId, ...settingsFor(model) });
+  if (model === FALLBACK_MODEL) {
+    return wrapLanguageModel({
+      model: chosen,
+      middleware: forcedCallMiddleware,
+    });
+  }
+  const fallback = providerOn(ai)(FALLBACK_MODEL, {
     sessionAffinity: sessionId,
     ...settingsFor(FALLBACK_MODEL),
   });
   return wrapLanguageModel({
     model: chosen,
-    middleware: fallbackMiddleware(fallback, (which) =>
-      served(which === 'chosen' ? model : FALLBACK_MODEL),
-    ),
+    // Outermost first: the fallback decides on the raw stream, so held text
+    // still counts as an answer, and both models' answers are repaired.
+    middleware: [
+      forcedCallMiddleware,
+      fallbackMiddleware(fallback, (which) =>
+        served(which === 'chosen' ? model : FALLBACK_MODEL),
+      ),
+    ],
   });
 }

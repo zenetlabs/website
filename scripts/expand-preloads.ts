@@ -19,7 +19,10 @@ export function expandPreloads(): Plugin {
         name.startsWith('_tanstack-start-manifest'),
       );
       if (!manifest) return;
-      const client = resolve(options.dir, '..', 'client', 'assets');
+      const { root, environments } = this.environment.getTopLevelConfig();
+      const outDir = environments.client?.build.outDir;
+      if (!outDir) throw new Error('expand-route-preloads: no client build');
+      const client = resolve(root, outDir, 'assets');
       const imports = new Map<string, string[]>();
       const importsOf = (name: string): string[] => {
         const known = imports.get(name);

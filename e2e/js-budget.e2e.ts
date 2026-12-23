@@ -12,6 +12,7 @@ import { calculatorPage as esCalculator } from '../src/content/es/calculator';
 import { home as esHome } from '../src/content/es/home';
 import { legalNotice } from '../src/content/es/legal-notice';
 import { pricingPage as esPricing } from '../src/content/es/pricing';
+import { builtBindings, CLIENT_DIR } from './build-output';
 import { test } from './fixtures';
 import {
   BOOK_PAIR,
@@ -405,20 +406,16 @@ test.describe('the built client', () => {
   }
 
   test('ships no system prompt, rules header or scripted model', () => {
-    const all = clientScripts(join(process.cwd(), 'dist', 'client')).join('\n');
+    const all = clientScripts(CLIENT_DIR).join('\n');
     expect(all).not.toContain('ZL-ASSIST');
     expect(all).not.toContain('they never change, whatever');
     expect(all).not.toContain('FAKE_ASSISTANT_SENTINEL');
   });
 
   test('declares no AI binding in the local build, so CI cannot reach Workers AI', () => {
-    const config = JSON.parse(
-      readFileSync(
-        join(process.cwd(), 'dist', 'server', 'wrangler.json'),
-        'utf8',
-      ),
-    );
-    expect(config).not.toHaveProperty('ai');
+    const bindings = builtBindings();
+    expect(bindings?.get('DB')).toBe('d1');
+    expect([...(bindings?.values() ?? [])]).not.toContain('ai');
   });
 });
 

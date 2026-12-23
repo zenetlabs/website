@@ -2,7 +2,7 @@
 
 The single source of truth for running the site: deploy, rollback, secrets, SQL, feature flips, kill switches, incidents and retention. Feature docs ([analytics](analytics.md), [AI assistant, booking, WebMCP and voice](ai-assistant.md)) keep the design, the contracts and the feature-specific verification, and point here for procedures. The things only the owner can do are in the [owner checklist](owner-checklist.md).
 
-Conventions: `<store-id>`, `<secret-id>`, `<version-id>`, `<alias>`, `<booking-id>`, `<session-id>`, `<outbox-id>`, `<address>` and `<now-ms>` are placeholders. Store, account, database and secret ids come from `wrangler.jsonc` or the dashboard and are never copied into docs. Commands run from the repo root with the pinned wrangler (`pnpm exec wrangler`). Every command and SQL statement below was run, or checked with `--help`, on 2026-11-01 (SQL on a local D1 seeded with `[TEST]` rows; on production only `COUNT(*)` and `EXPLAIN QUERY PLAN`, never rows).
+Conventions: `<store-id>`, `<secret-id>`, `<version-id>`, `<alias>`, `<booking-id>`, `<session-id>`, `<outbox-id>`, `<address>` and `<now-ms>` are placeholders. Store, account, database (`<database-id>`) and secret ids come from `cloudflare.config.ts` or the dashboard and are never copied into docs. Commands run from the repo root with the pinned Cloudflare CLI (`pnpm exec cf`, its own login: `pnpm exec cf auth login`), which reads the account from `cloudflare.config.ts`. **`cf d1` commands act on the remote database unless they carry `--local`.** `wrangler` stays for what `cf` has no equal for: the one-step rollback, updating a secret at a prompt, filtered logs and the local Secrets Store. It has no config file any more, so run `export CLOUDFLARE_ACCOUNT_ID=<account-id>` first (`pnpm rollback:prod` sets it itself). Every command and SQL statement below was run, or checked with `--help`, on 2026-11-01 (the `cf` ones with `--help` or against a local fake API on 2026-12-23, never against the account) (SQL on a local D1 seeded with `[TEST]` rows; on production only `COUNT(*)` and `EXPLAIN QUERY PLAN`, never rows).
 
 ## 1. At a glance
 
@@ -45,15 +45,15 @@ bash scripts/smoke.sh
 2. `security`: `pnpm audit --prod --audit-level=high` and gitleaks over the commit history.
 3. `deploy`, in the `production` environment (it holds the deploy token and is locked to `main`; RB 4):
    1. `CLOUDFLARE_ENV=production pnpm build`.
-   2. Bundle guards: no `FAKE_ASSISTANT_SENTINEL` in `dist/server`, no `FAKE_VOICE_SENTINEL` in `dist/client` or `dist/server`, and `dist/server/wrangler.json` carries the `AI` binding, `CHAT_LIMITER`, the `ELEVENLABS_API_KEY` secret and `VOICE_LIMITER`.
-   3. `wrangler d1 migrations apply DB --remote --env production` (expand-only migrations).
-   4. `./.github/actions/wrangler-deploy-retry`: retries code 971 (API rate limit, up to 5 times with doubling backoff) and startup validation 10021 with CPU wording (4 attempts, 15 s apart); any other failure fails at once. A zero exit without a "Current Version ID" line is a failure, because wrangler can exit 0 without deploying.
+   2. Bundle guards: `scripts/check-production-build.mjs` (the output in `.cloudflare/output` is the Worker `prod-zenet-web` and carries the `AI`, `DB`, `CHAT_LIMITER`, `VOICE_LIMITER` and `ELEVENLABS_API_KEY` bindings), no `FAKE_ASSISTANT_SENTINEL` in the server bundle, no `FAKE_VOICE_SENTINEL` in the client assets or the server bundle.
+   3. `cf d1 migrations apply <database-id>` (expand-only migrations), with the id read from the build output.
+   4. `./.github/actions/cf-deploy-retry` (`cf deploy --prebuilt`): retries code 971 (API rate limit, up to 5 times with doubling backoff) and startup validation 10021 with CPU wording (4 attempts, 15 s apart); any other failure fails at once. A zero exit without a "Current Version ID" line is a failure, because the CLI can exit 0 without deploying.
    5. `bash scripts/smoke.sh` with `EXPECT_ASSISTANT=1` and `EXPECT_VOICE=1` (retries each check 5 times, 10 s apart). `EXPECT_VOICE=1` fails the smoke unless `/api/health` reports `"voice":true` and `/` sends `microphone=(self)`; without it the voice lines follow `/api/health`. A PR that turns voice off (the `voice.published` kill switch) removes `EXPECT_VOICE` from `deploy-prod.yml` in the same PR.
    6. `node scripts/voice-agent.mjs apply --update-only` when the `production` environment secret `ELEVENLABS_API_KEY` exists. It is `continue-on-error`: a failure shows the step red but the deploy goes on, so fix it with the **Voice agents apply** workflow (`voice-apply.yml`, run by hand from `main` after deploying it; it uses the stored key), or `pnpm voice:apply` locally. It also fails when an agent found by name has another id than `voice.agents` in `site.config.ts`. Without the secret, the run shows a warning that the agents were not synced.
    7. The sitemap walk: `PLAYWRIGHT_BASE_URL=https://zenetlabs.com pnpm exec playwright test e2e/sitemap.e2e.ts`. It checks every sitemap page (canonical, hreflang, markdown twin, JSON-LD, placeholders, fragments), every internal link and every link in the llms files.
    8. On failure, the job summary prints the rollback command.
 
-`ci-cd.yml` (every push and PR) holds the rest of the gate: lint, `knip`, react-doctor (`--blocking error`), typecheck, tests, a production build with its guards (including **"Analytics loads only lazily"**, which fails unless `googletagmanager` appears in the `analytics-*` client chunk and nowhere else in `dist/client`), `wrangler deploy --dry-run`, the e2e suite and Lighthouse (mobile and desktop).
+`ci-cd.yml` (every push and PR) holds the rest of the gate: lint, `knip`, react-doctor (`--blocking error`), typecheck, tests, a production build with its guards (including **"Analytics loads only lazily"**, which fails unless `googletagmanager` appears in the `analytics-*` client chunk and nowhere else in the client assets), `cf deploy --prebuilt --dry-run`, the e2e suite and Lighthouse (mobile and desktop).
 
 What a failure means:
 
@@ -61,27 +61,28 @@ What a failure means:
 |---|---|---|
 | `check-ci` | no green push run for the SHA | push to `main`, wait for CI, retry |
 | D1 migrations | error 7403 or "Authentication error" | the deploy token lacks D1 Edit (section 4); nothing was deployed |
-| Deploy | 10182 | a Secrets Store secret named in `wrangler.jsonc` does not exist (section 6) |
+| Deploy | 10182 | a Secrets Store secret named in `cloudflare.config.ts` does not exist (section 6) |
 | Deploy | 10021 after 4 attempts | the Worker's startup CPU is over the limit; roll back and look at the last bundle growth |
+| Deploy | "cf refused to replace remote changes or an active traffic split" | someone changed the Worker outside the repo (dashboard, API or a gradual rollout); nothing was deployed. Read the difference in the log and put what should stay in `cloudflare.config.ts`. To overwrite it on purpose, run the manual steps below with `--force` added to `cf deploy --prebuilt` |
 | Smoke | a check named in the log | the log line says which URL or contract failed; roll back if the site is affected |
 | Sitemap walk | a failing page or link | usually a content change that broke a canonical, a link or a placeholder rule |
 
-Policy: no deploy from a laptop unless the owner approves. The fallback (what R6 used when the token lacked D1) is the same three steps by hand with the wrangler OAuth login:
+Policy: no deploy from a laptop unless the owner approves. The fallback (what R6 used when the token lacked D1) is the same three steps by hand with the `cf` OAuth login. `--prebuilt` matters: without it `cf deploy` builds again, and without `CLOUDFLARE_ENV` that build is the local Worker:
 
 ```sh
-CLOUDFLARE_ENV=production pnpm build
-pnpm exec wrangler d1 migrations apply DB --remote --env production
-pnpm exec wrangler deploy --config dist/server/wrangler.json
+CLOUDFLARE_ENV=production pnpm build && node scripts/check-production-build.mjs
+pnpm exec cf d1 migrations apply <database-id>
+pnpm exec cf deploy --prebuilt
 ```
 
 ### Checking a build before promoting it
 
 ```sh
 CLOUDFLARE_ENV=production pnpm build
-pnpm exec wrangler versions upload --config dist/server/wrangler.json --preview-alias <alias>
+pnpm exec cf workers versions create --prebuilt --preview-alias <alias>
 ```
 
-This creates an undeployed version reachable at `https://<alias>-prod-zenet-web.zenetlabs.workers.dev`. Afterwards run `pnpm build` again and stop any preview server (`pnpm e2e` serves whatever is in `dist/`).
+This creates an undeployed version reachable at `https://<alias>-prod-zenet-web.zenetlabs.workers.dev`. Afterwards run `pnpm build` again and stop any preview server (`pnpm e2e` serves whatever is in `.cloudflare/output`).
 
 ### Preview versions and aliases
 
@@ -93,13 +94,13 @@ A preview alias is public, runs with the **production** secrets and D1, and Clou
 State on 2026-11-01: eight aliases exist (their names are in the owner's vault notes, not in this public repo). Each answers 200 and `/api/health` reports `booking:false` and `assistant:false` (`voice:false` where the key exists). Seven of them serve code from before the voice release (no `voice` key in their health). Options to close the exposure for good, owner's choice:
 
 1. Put Cloudflare Access in front of the preview URLs (Zero Trust, Access, an application for the Worker's preview hostnames).
-2. Set `"preview_urls": false` under `env.production` in `wrangler.jsonc` and deploy (Version URLs stop resolving, and `--preview-alias` probes with them).
+2. Set `previewUrls: false` on `production` in `cloudflare.config.ts` and deploy (Version URLs stop resolving, and `--preview-alias` probes with them).
 3. Keep previews and re-upload dark after every probe (the current rule).
 
 List aliases without printing ids:
 
 ```sh
-pnpm exec wrangler versions list --name prod-zenet-web --json
+pnpm exec cf workers versions list --worker prod-zenet-web --per-page 100
 ```
 
 (read only `annotations["workers/alias"]` and `metadata.created_on`).
@@ -107,10 +108,12 @@ pnpm exec wrangler versions list --name prod-zenet-web --json
 ## 3. Rollback
 
 ```sh
-pnpm exec wrangler deployments list --name prod-zenet-web
-pnpm exec wrangler rollback --name prod-zenet-web            # to the previous deployment
-pnpm exec wrangler rollback <version-id> --name prod-zenet-web -m "reason"
+pnpm exec cf workers deployments list --worker prod-zenet-web
+pnpm rollback:prod                              # to the previous deployment
+pnpm rollback:prod <version-id> -m "reason"
 ```
+
+`cf` has no one-step rollback. Its equivalent needs the version id: `pnpm exec cf workers deployments create --worker prod-zenet-web --strategy percentage --versions '[{"percentage":100,"version_id":"<version-id>"}]'`. On a checkout from before `cloudflare.config.ts`, the old `pnpm exec wrangler rollback --name prod-zenet-web` works as it did.
 
 Then run `bash scripts/smoke.sh` and check `curl -s https://zenetlabs.com/api/health`.
 
@@ -146,28 +149,28 @@ Tables: `leads`, `email_outbox` (0001); `bookings` (0002, widened by 0006 with t
 Workflow for a change:
 
 ```sh
-pnpm exec wrangler d1 migrations create DB <name>     # then edit the new file
+pnpm exec cf d1 migrations create <name>               # then edit the new file
 pnpm db:migrate:local                                  # before any local preview or e2e
 ```
 
 Migrations are **expand-only**: never drop or rename a column in the same PR as the code that stops using it. CI applies them to production before deploying. Check the state with:
 
 ```sh
-pnpm exec wrangler d1 migrations list DB --remote --env production
+pnpm exec cf d1 migrations list <database-id>
 ```
 
 Time Travel (restores the whole database to a point in the last 7 days on Free, 30 on Paid; the restore is destructive and in place, and prints an undo bookmark):
 
 ```sh
-pnpm exec wrangler d1 time-travel info prod-zenet-web --env production --timestamp <rfc3339>
-pnpm exec wrangler d1 time-travel restore prod-zenet-web --env production --bookmark <bookmark>
+pnpm exec cf d1 time-travel get-bookmark <database-id> --timestamp <rfc3339>
+pnpm exec cf d1 time-travel restore <database-id> --bookmark <bookmark>
 ```
 
 Erased rows stay restorable inside that window.
 
 ### Ops SQL
 
-Run with `pnpm exec wrangler d1 execute DB --remote --env production --command "<sql>"` (add `--local` to rehearse). Times are Unix milliseconds. Statements that print personal data are marked; run them only when you need the data.
+Run with `pnpm exec cf d1 query <database-id> --sql "<sql>"`. To rehearse, use `pnpm exec cf d1 raw <local-database-id> --local --sql "<sql>"` (`query` has no local form; the local id is the one in `package.json`). Times are Unix milliseconds. Statements that print personal data are marked; run them only when you need the data.
 
 Recent leads, without personal data:
 
@@ -243,7 +246,7 @@ A chat session in which the person only typed their address, with no lead linked
 
 ## 6. Secrets
 
-All secrets live in the Cloudflare Secrets Store (account-wide store shared with other products, so names carry the `ZENETLABS_PROD_` prefix; an account holds at most 100). The Worker reads each one per request, so a new value applies without a deploy. A secret named in `wrangler.jsonc` that does not exist **blocks every upload** (code 10182), which is why each one exists before the PR that binds it merges.
+All secrets live in the Cloudflare Secrets Store (account-wide store shared with other products, so names carry the `ZENETLABS_PROD_` prefix; an account holds at most 100). The Worker reads each one per request, so a new value applies without a deploy. A secret named in `cloudflare.config.ts` that does not exist **blocks every upload** (code 10182), which is why each one exists before the PR that binds it merges.
 
 | Secret name | Binding | Purpose | Set by | Missing, placeholder or invalid |
 |---|---|---|---|---|
@@ -253,9 +256,10 @@ All secrets live in the Cloudflare Secrets Store (account-wide store shared with
 | `ZENETLABS_PROD_ELEVENLABS_TOOL_SECRET` | `TOOLS_BEARER_SECRET` | bearer the ElevenLabs agents send to `/api/tools/*` | owner (rotated 2026-11-10; the same value is the ElevenLabs workspace secret `zenetlabs-tools-bearer`) | `toolsBearer:false`; voice tool calls answer 401 |
 | `ZENETLABS_PROD_ELEVENLABS_API_KEY` | `ELEVENLABS_API_KEY` | mints voice conversation tokens | owner (set 2026-11-10, a key restricted to ElevenAgents) | `UNSET` or `unconfigured` read as not configured: `voice:false`, the mint answers 503 |
 
-Editing a value (never type it into a flag, a chat or a note). Dashboard: Secrets Store, the secret, Edit. CLI, which prompts for the value:
+Editing a value (never type it into a flag, a chat or a note). Dashboard: Secrets Store, the secret, Edit. CLI: `wrangler`, which prompts for the value (`cf secrets-store secrets edit` takes it only as a flag, so it stays unused):
 
 ```sh
+export CLOUDFLARE_ACCOUNT_ID=<account-id>
 pnpm exec wrangler secrets-store secret list <store-id> --remote
 pnpm exec wrangler secrets-store secret update <store-id> --secret-id <secret-id> --remote
 ```
@@ -292,11 +296,11 @@ read -rs ZENETLABS_TOOL_SECRET && export ZENETLABS_TOOL_SECRET
 
 `unset ELEVENLABS_API_KEY ZENETLABS_TOOL_SECRET` when done.
 
-Local development: `node scripts/local-secrets.mjs` seeds the five local dummy secrets that are missing (the list is in the script, with a throwaway Google bundle for the fake Google); CI runs it too.
+Local development: `node scripts/local-secrets.mjs` seeds, in `.cloudflare/state`, the five local dummy secrets that are missing (the list is in the script, with a throwaway Google bundle for the fake Google); CI runs it too.
 
 ## 7. Rate limits
 
-Workers rate-limit bindings count per location and are eventually consistent: a 429 `rate` with `Retry-After: 60` is a soft limit. The exact daily caps are D1 counts. Copied from `wrangler.jsonc`:
+Workers rate-limit bindings count per location and are eventually consistent: a 429 `rate` with `Retry-After: 60` is a soft limit. The exact daily caps are D1 counts. Copied from `cloudflare.config.ts`:
 
 | Binding | Namespace | Production | Local | Used by |
 |---|---|---|---|---|
@@ -312,7 +316,7 @@ The booking confirmation emails have D1 caps on top (`__SERVER__.booking.limits`
 
 ## 8. Cron
 
-One trigger, `*/10 * * * *`, in `env.production` only (a local or preview run never fires it). The schedule is not versioned: a rollback does not change it.
+One trigger, `*/10 * * * *`, on the production Worker only (`triggers` in `cloudflare.config.ts`; a local or preview run never fires it). The schedule is not versioned: a rollback does not change it.
 
 - **Every tick:** `expirePendingBookings` lapses pending requests past their 30 minutes (status `expired`, `request` nulled) and drops their unsent `verify` emails (`scheduled: booking expiry { expired, dropped }`); then `deliverDueBookingEmails` retries the due `verify` and `cancelled` emails (a verify retry mints a new link); then `deliverDue` sends the due lead outbox emails.
 - **The tick between 03:00 and 03:10 UTC** also runs, in order (a missed tick skips that day's purge until the next day's): `purgeCalendarEvents` (up to 50 `confirmed` or `unknown` bookings a day whose lead is older than 730 days, the least recently tried first: the event is deleted with `sendUpdates=none`, 204, 404 and 410 set `event_deleted_at`; a row whose calendar does not exist, such as a test row without `test_calendar_id`, is skipped, and a failed or skipped row is marked `purge_tried_at` so the others go first next day; `scheduled: calendar purge { due, deleted, failed, skipped }`, an error if anything failed; `scheduled: calendar purge skipped` when no calendar secret parses at all and rows are due), then the backstop (`scheduled: calendar events past the backstop { bookingIds }`, an error: leads older than 760 days go in this run even though their events still exist; delete those events by hand), `purgeExpired` (leads older than 730 days, except those whose booking still has an event, up to the 760-day backstop; bookings that are not `confirmed` or `unknown` after 30 days), the daily summary log (`scheduled: daily summary`, an error if owner emails or booking emails are dead), the `booking_ip_usage` days before yesterday, `purgeChats` (unlinked chat sessions after 30 days; `chat_ip_usage` before yesterday) and `purgeVoiceSessions` (30 days).
@@ -336,12 +340,12 @@ Every recipe below was dry-run on 2026-11-01: the flag was set in the production
 
 Every recipe ends the same way: after the deploy run `bash scripts/smoke.sh`, check `curl -s https://zenetlabs.com/api/health`, resubmit `sitemap.xml` in Search Console and Bing, and (when pages appeared or changed) run Lighthouse on them.
 
-**What to run before opening any flip PR:** `CLOUDFLARE_ENV=production pnpm build`, the guards of the `build-prod` job in `ci-cd.yml`, `pnpm exec wrangler deploy --dry-run --config dist/server/wrangler.json`, then `pnpm build` again (`pnpm e2e` serves whatever is in `dist/`), then the full gate in `CLAUDE.md`. The failing tests named below are the tests that pin the dark state: each flip PR rewrites them to the new state.
+**What to run before opening any flip PR:** `CLOUDFLARE_ENV=production pnpm build`, the guards of the `build-prod` job in `ci-cd.yml`, `pnpm exec cf deploy --prebuilt --dry-run`, then `pnpm build` again (`pnpm e2e` serves whatever is in `.cloudflare/output`), then the full gate in `CLAUDE.md`. The failing tests named below are the tests that pin the dark state: each flip PR rewrites them to the new state.
 
 ### `booking.published` (level `high`: it turns on the Turnstile-gated booking form, the Google Calendar API and D1 booking rows, even though the diff is only config, tests, `lastmod` and a regenerated JSON)
 
 1. Owner: G1 to G11 ([owner checklist](owner-checklist.md), P2), the secret `ZENETLABS_PROD_GOOGLE_CALENDAR` edited (section 6), `curl -s https://zenetlabs.com/api/health` shows `"booking":true` (booking stays dark while the flag is false).
-2. Acceptance first, on a preview alias built with the flag on (a non-live host uses the test calendar and marks rows `is_test`): `CLOUDFLARE_ENV=production pnpm build` with the flag set, `pnpm exec wrangler versions upload --config dist/server/wrangler.json --preview-alias <alias>`, then, in a clean browser profile for real Turnstile ([owner checklist](owner-checklist.md), 'Which browser'): a `[TEST] Acceptance` request on `/book` with a mailbox the owner reads, the pending panel, the verify email in the inbox (not spam) with a link to the **alias** origin; `curl -s` and `curl -sI` the link and check the row stays pending (`SELECT status, confirmed_at FROM bookings WHERE is_test=1`); open it, press Confirm, check the event on the test calendar with Meet, the booked email and the owner email with the cancel line; repeat on `/es/reservar` and use the owner's cancel link (event deleted, Google's and our cancellation emails); re-POST a used Turnstile token with `curl` (`captcha`); resend once for the cooldown and the rotation; a disposable address gets `email_not_accepted`. Then clean up (section 5) and **re-upload a dark build under the same alias**.
+2. Acceptance first, on a preview alias built with the flag on (a non-live host uses the test calendar and marks rows `is_test`): `CLOUDFLARE_ENV=production pnpm build` with the flag set, `pnpm exec cf workers versions create --prebuilt --preview-alias <alias>`, then, in a clean browser profile for real Turnstile ([owner checklist](owner-checklist.md), 'Which browser'): a `[TEST] Acceptance` request on `/book` with a mailbox the owner reads, the pending panel, the verify email in the inbox (not spam) with a link to the **alias** origin; `curl -s` and `curl -sI` the link and check the row stays pending (`SELECT status, confirmed_at FROM bookings WHERE is_test=1`); open it, press Confirm, check the event on the test calendar with Meet, the booked email and the owner email with the cancel line; repeat on `/es/reservar` and use the owner's cancel link (event deleted, Google's and our cancellation emails); re-POST a used Turnstile token with `curl` (`captcha`); resend once for the cooldown and the rotation; a disposable address gets `email_not_accepted`. Then clean up (section 5) and **re-upload a dark build under the same alias**.
 3. The flip PR: production `booking: { published: true }`. Update the tests that pin dark: `src/site-config.test.ts`, `src/lib/{llms,markdown-response,nav,navigate-client,page-registry}.test.ts`, `src/routes/{locale-layout,robots-sitemap}.test.ts`. Regenerate the voice agent file (`VITEST_MAX_WORKERS=2 pnpm exec vitest run src/server/voice/agent-config.test.ts -u`; the agents gain the booking tool).
 4. Bumps: `lastmod` for `contact` and for every page whose `<main>` changes (the CTA now points to the booking door, `/contact?door=book`): diff the server `<main>` hrefs before and after (on the 2026-11-29 merge: every registry page except privacy, cookies, the aviso legal and the calculator). No `CONSENT_VERSION` bump: the privacy text does not depend on this flag. The header changes on every page (CTA) but is not page content.
 5. After the deploy: `/contact?door=book` and `/es/contacto?door=book` show the calendar, and the llms files carry the door line (the door is never in the sitemap); the manifest lists six tools; `check_availability` returns slots; CTAs go to the door URL; one real booking by the owner as proof, then delete the event; Lighthouse on `/es/contacto?door=book`.
@@ -364,9 +368,9 @@ Every recipe ends the same way: after the deploy run `bash scripts/smoke.sh`, ch
 
 ### `assistant.published` (level `high`)
 
-1. Owner: raise `dailyNeuronBudget` to the spend wanted (the account is on Workers Paid), optional AI Gateway name, review the prompt and copy ([owner checklist](owner-checklist.md), P2). If a deploy with the `AI` binding fails naming AI, add Account, Workers AI, Read to the deploy token.
+1. Owner: raise `dailyNeuronBudget` to the spend wanted (the account is on Workers Paid), optional name for an AI Gateway of our own, review the prompt and copy ([owner checklist](owner-checklist.md), P2). If a deploy with the `AI` binding fails naming AI, add Account, Workers AI, Read to the deploy token.
 2. Run `pnpm assistant:check` on the flip branch and judge its report ([ai-assistant.md](ai-assistant.md), Activation). Then the preview check with the flag on (`--preview-alias <alias>`): one `[TEST]` chat by an agent in the Orca browser (real Turnstile; owner checklist, 'Which browser'), delete that session (`DELETE FROM chat_sessions WHERE is_test = 1`, section 5), **re-upload dark**.
-   - One address gets 40 chat turns a UTC day (`perAddressDailyTurns`, table `chat_ip_usage`, IPv6 counted by /64), and a preview alias shares production D1, so two full runs in a day hit it: turns then answer `budget` ("can't reply right now", logged `chat: refused {stage: 'address-share'}`). **With the assistant live, real visitors' counters share that table: never delete a whole day.** Only right after a test run, find the single row whose `turns` equals the number of turns the run sent, then delete exactly that row. The key is an HMAC of the address, so the count is the only handle. First `pnpm exec wrangler d1 execute DB --remote --env production --command "SELECT key, turns FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' ORDER BY turns DESC"`; if exactly one row has the run's count, `... --command "DELETE FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' AND key = '<key from the SELECT>'"`. If several rows match, delete nothing and wait for the next UTC day.
+   - One address gets 40 chat turns a UTC day (`perAddressDailyTurns`, table `chat_ip_usage`, IPv6 counted by /64), and a preview alias shares production D1, so two full runs in a day hit it: turns then answer `budget` ("can't reply right now", logged `chat: refused {stage: 'address-share'}`). **With the assistant live, real visitors' counters share that table: never delete a whole day.** Only right after a test run, find the single row whose `turns` equals the number of turns the run sent, then delete exactly that row. The key is an HMAC of the address, so the count is the only handle. First `pnpm exec cf d1 query <database-id> --sql "SELECT key, turns FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' ORDER BY turns DESC"`; if exactly one row has the run's count, `... --sql "DELETE FROM chat_ip_usage WHERE day = '<YYYY-MM-DD UTC>' AND key = '<key from the SELECT>'"`. If several rows match, delete nothing and wait for the next UTC day.
 3. The flip PR: production `assistant: { published: true }`; update `src/site-config.test.ts` (the only failing test in the dry run). Set `dailyNeuronBudget` and `aiGatewayName` if decided.
 4. Bumps: the assistant privacy section now renders, so `CONSENT_VERSION`, the `updated` date of both privacy pages, `PAGES.privacy.lastmod` and the `legal.test.tsx` date.
 5. After the deploy: health `assistant:true`; the smoke chat lines switch to the 400 and 403 pair (they follow `/api/health`; deploy-prod sets `EXPECT_ASSISTANT=1`, which also fails the smoke if the assistant is dark); one `[TEST]` chat on production, then delete the session; an `ai_usage` row appears; CPU in `wrangler tail`.
@@ -415,7 +419,7 @@ The origin-trial token is already in.
 
 ## 10. Kill switches
 
-Fastest first. Config switches need a deploy (section 2); `wrangler rollback` needs none.
+Fastest first. Config switches need a deploy (section 2); `pnpm rollback:prod` needs none.
 
 | Feature | No deploy needed | With a deploy | Last resort |
 |---|---|---|---|
@@ -426,7 +430,7 @@ Fastest first. Config switches need a deploy (section 2); `wrangler rollback` ne
 | WebMCP | none | `webmcp.published: false` | rollback |
 | GA4 and consent | none | `ga4Id: null` (also bump the cookies and privacy pages) | rollback |
 | Leads | none: the contact form is the fallback; abuse is handled by Turnstile and the limiters | | rollback |
-| Whole site | | | `pnpm exec wrangler rollback --name prod-zenet-web` |
+| Whole site | | | `pnpm rollback:prod` |
 
 ## 11. Monitoring and logs
 
@@ -444,6 +448,7 @@ On demand: `bash scripts/smoke.sh` (about 150 checks, no side effects beyond a f
 Live logs (read-only). The URLs on this site carry no personal data in query strings, with one exception and two **booking tokens**. The exception: a question typed into the home desk while the assistant is dark (or without JavaScript) travels as `/contact?message=…` (`/es/contacto?message=…`), and so does a message a WebMCP agent drafts with `open_contact_form` (`location.assign`, a full page load; at most 1,500 characters, written by the model from what the visitor said, never with a name, email or phone). The chat card and the voice agent open the contact page inside the app (`router.history.push`), so that request never reaches the server, until the visitor reloads the page. Those words appear in Workers Logs and `wrangler tail` request URLs for the same retention; they are stripped from first-touch attribution (`PRIVATE_PARAMS` in `src/lib/visit.ts`) and never stored server-side until the visitor sends the form. The tokens: the visitor's confirm link (`/contact?confirm=…&door=book`, `/es/contacto?confirm=…&door=book`, and `GET /api/book/confirm?confirm=…` for client navigations; a link minted before the move, `/book?confirm=…` or `/es/reservar?confirm=…`, answers 301 to that form, so its token shows in two request lines) and the owner's cancel link (`/api/book/cancel?t=…`). Each is a bearer credential for one booking: whoever has a confirm link can confirm that request (until it lapses, 30 minutes), whoever has a cancel link can cancel that call (until it starts). They reach Cloudflare's request logs like any URL: `wrangler tail` and Workers Logs show them for 3 days (7 from 2026-12-01), to every member of the Cloudflare account with Workers or Observability access, and to anyone holding the deploy or an Analytics token. Treat log exports and screenshots of them as secret, keep account membership to the owner, and never paste a token into an issue or a chat. The database stores only SHA-256 hashes, and the links are derived from the Turnstile secret (`TURNSTILE_SECRET_KEY`): rotating that secret invalidates every confirm and cancel link already sent (pending visitors book again; the owner uses `/internal/leads` and the SQL in section 5 to cancel).
 
 ```sh
+export CLOUDFLARE_ACCOUNT_ID=<account-id>
 pnpm exec wrangler tail prod-zenet-web --format json
 pnpm exec wrangler tail prod-zenet-web --status error
 pnpm exec wrangler tail prod-zenet-web --search 'booking:'

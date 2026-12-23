@@ -20,6 +20,7 @@ import {
   pickSlot,
   toolReady,
 } from './booking-helpers';
+import { CLIENT_DIR } from './build-output';
 import {
   agentHeaders,
   cancelLinkIn,
@@ -995,7 +996,7 @@ test('no client file carries Google endpoints or key material', () => {
       else if (/\.(js|css|html|json|txt)$/.test(name)) files.push(path);
     }
   };
-  walk(join(process.cwd(), 'dist/client'));
+  walk(CLIENT_DIR);
   expect(files.length).toBeGreaterThan(0);
   for (const file of files) {
     const text = readFileSync(file, 'utf8');

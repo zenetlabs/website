@@ -106,6 +106,8 @@ function isChatModel(value: string): value is ChatModelId {
 
 export type AssistantServerConfig = {
   model: ChatModelId | 'fake';
+  // null: the account's `default` AI Gateway, which Cloudflare creates on first
+  // use. Every model request goes through one, unlogged and uncached.
   aiGatewayName: string | null;
   dailyNeuronBudget: number;
   perAddressDailyTurns: number;
@@ -180,7 +182,7 @@ const productionServer: ServerConfig = {
     // Chosen in the 2026-11-29 bake-off; glm-4.7-flash answers a request it
     // cannot (rate limit, provider error before the first token).
     model: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-    // TODO(albert): AI Gateway name (docs/ai-assistant.md "AI Gateway"); null calls Workers AI directly
+    // TODO(albert): a gateway of our own (docs/ai-assistant.md "Model, AI Gateway and budget"); null uses the account's `default` one
     aiGatewayName: null,
     dailyNeuronBudget: 100_000,
     // Two full 20-message sessions a day from one address; the same limit for every visitor behind a shared one.
@@ -221,7 +223,7 @@ function chatModelNamed(value: string): ChatModelId {
 }
 
 // The local state of an `ASSISTANT_CHECK=1` build: throwaway D1 and secrets.
-export const ASSISTANT_CHECK_STATE = '.wrangler/assistant-check';
+export const ASSISTANT_CHECK_STATE = '.cloudflare/assistant-check';
 
 // A local build on the real model: everything else stays local (fakes, testing
 // keys, caps).

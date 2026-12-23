@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { BUILD_OUTPUT } from './e2e/build-output';
 import { rejectedConsent } from './e2e/consent-seed';
 import {
   ASSISTANT_CHECK_STATE,
@@ -49,11 +50,11 @@ export default defineConfig({
       command: `${[
         `mkdir -p ${runDir}`,
         `rm -rf ${state}`,
-        `pnpm exec wrangler d1 migrations apply DB --local --persist-to ${state}`,
+        `pnpm db:migrate:local --persist-to ${state}`,
         `node scripts/local-secrets.mjs --persist-to ${state}`,
         'pnpm build',
         `pnpm exec vite preview --port 4174 --strictPort > ${runDir}/server.log 2>&1`,
-      ].join(' && ')} || { rm -rf dist ${state}; exit 1; }`,
+      ].join(' && ')} || { rm -rf ${BUILD_OUTPUT} ${state}; exit 1; }`,
       env: { ASSISTANT_CHECK: '1', CHAT_MODEL: model },
       url: baseURL,
       reuseExistingServer: false,
